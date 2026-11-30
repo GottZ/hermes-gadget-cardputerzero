@@ -13,7 +13,7 @@ coverage of that goal is tracked row by row in [docs/coverage.md](docs/coverage.
 Sources: `CardputerZero/Template`, `CardputerZero/launcher`, `CardputerZero/packages`
 (its PR checks), `CardputerZero/AppBuilder`, the developer docs in
 `CardputerZero/cardputerzero.github.io`, and a read-only survey of a real device
-([device-notes/](device-notes/README.md)).
+([docs/cardputerzero-hardware.md](docs/cardputerzero-hardware.md)).
 
 - A store app is a Debian package (`arm64`) for Debian 13 (trixie). It must ship a
   launcher entry `usr/share/APPLaunch/applications/<name>.desktop`; every file in a

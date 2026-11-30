@@ -16,7 +16,7 @@ deb=/in/package.deb
 fname=${CZ_DEB_NAME:?}
 SUB=/work/store-submission
 SCRIPTS=/check/scripts
-DEVICE_PKGS=/work/device-notes/packages-before.txt
+DEVICE_PKGS=/work/packaging/device-baseline.txt
 
 store_errors=() local_errors=() pending=() warnings=()
 fail()    { store_errors+=("$1"); echo "  FAIL  $1"; }
@@ -235,7 +235,7 @@ done < /check/desktop.txt
 
 # 4b. Every ELF file: aarch64, and every versioned symbol it needs is defined
 # by the arm64 library in this image, which carries the device's versions
-# (glibc 2.41, libstdc++ of GCC 14.2; device-notes/README.md).
+# (glibc 2.41, libstdc++ of GCC 14.2; docs/cardputerzero-hardware.md).
 elf_count=0
 while IFS= read -r -d '' f; do
   head -c4 "$f" | grep -q $'^\x7fELF' || continue
@@ -283,7 +283,7 @@ done < <(find /check/root -type f -print0)
 ok "$elf_count ELF file(s) checked"
 
 # 4c. Depends and Recommends against the device's installed packages
-# (device-notes/packages-before.txt: "name version arch").
+# (packaging/device-baseline.txt: "name version arch", the stock image's versions).
 if [[ -f "$DEVICE_PKGS" ]]; then
   for fieldname in Depends Recommends; do
     value=$(dpkg-deb -f "$deb" "$fieldname" 2>/dev/null || true)

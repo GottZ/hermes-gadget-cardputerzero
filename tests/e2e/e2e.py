@@ -807,11 +807,12 @@ async def scenario(run: Run, args) -> None:
         if not is_device:
             return "host run"
         await asyncio.sleep(0.5)
-        before = dev.ssh("ls /home/USER/hgcz-test/screenshots 2>/dev/null | wc -l")
+        shots = dev.remote_dir + "/../screenshots"  # the app's screenshot_dir in the test configuration
+        before = dev.ssh(f"ls {shots} 2>/dev/null | wc -l")
         await run.key("SYSRQ")
         await asyncio.sleep(1.0)
-        after = dev.ssh("ls /home/USER/hgcz-test/screenshots 2>/dev/null | wc -l")
-        launcher = dev.ssh("ls -t /home/USER/Pictures/Screenshots 2>/dev/null | head -1")
+        after = dev.ssh(f"ls {shots} 2>/dev/null | wc -l")
+        launcher = dev.ssh("ls -t ~/Pictures/Screenshots 2>/dev/null | head -1")
         assert int(after) > int(before or 0), (before, after)
         return f"app screenshots {before} -> {after}; launcher's newest {launcher!r}"
 

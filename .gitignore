@@ -5,6 +5,5 @@
 __pycache__/
 *.pyc
 /tests/e2e/.state/
-/device-notes/raw/
 /.gitmsg/
 *private*.png
