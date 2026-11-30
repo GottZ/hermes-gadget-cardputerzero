@@ -13,7 +13,6 @@ tool; `packaging/check-store-policy.sh` applies them locally.
 | `screenshots/screenshot-0..5.png` | The six store screenshots (the store's maximum), named like most store apps' (`pool/main/<pkg>/screenshots/screenshot-N.png`), listed in `meta.json`: ready, listening, speaking, a card, an approval question, typing a message |
 | `screenshots-extra/` | Four more of the same run to swap in: pairing (with the protocol's example code), thinking, a reply as text, settings |
 | `release-notes.md` | Notes for the release PR / listing. |
-| `release-notes.md` | Notes for the release PR / listing. |
 
 ## What is set for publishing
 
