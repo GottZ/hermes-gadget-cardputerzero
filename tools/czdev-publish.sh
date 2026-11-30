@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Runs CardputerZero's `czdev publish` for this app inside the cross-build image
-# (it needs python3, git and dpkg-deb, which the image has). Nothing here runs
+# (it needs python3, git and dpkg-deb; the cross image has no git, so a small
+# image with git is derived from it first). czdev pushes over git@github.com: with
+# the committer's own git identity: the container therefore needs a HOME with a
+# .gitconfig that maps git@github.com: to https, a credential store and user.name
+# and user.email. See store-submission/README.md, "Publish with czdev". Nothing here runs
 # unless you call it: it opens a pull request on CardputerZero/packages.
 #
 #   tools/czdev-publish.sh /path/to/AppBuilder [--meta-only]

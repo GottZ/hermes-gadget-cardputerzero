@@ -6,8 +6,9 @@ First release for the M5Stack CardputerZero.
 - Confirmation questions and cards from the agent on the 320×170 screen.
 - Camera snapshots on request, and the IMU and infrared transmitter offered to
   the agent as tools.
-- Configuration in `~/.config/hermes-gadget-cz/config.json`; an example is
-  installed at `/usr/share/hermes-gadget-cz/config.example.json`.
+- Set-up at the device with the keyboard on first start: type your agent's
+  address, test the connection, pair. The settings live in
+  `~/.config/hermes-gadget-cz/config.json`.
 - Needs a Hermes Agent with the Hermes Gadget plugin, reachable over the
   network; voice needs speech recognition and text-to-speech on the agent.
 
