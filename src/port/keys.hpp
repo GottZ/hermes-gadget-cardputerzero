@@ -27,6 +27,7 @@
 #include "evdev.hpp"
 #include "hg/app.hpp"
 #include "overlay.hpp"
+#include "setup.hpp"
 
 namespace cz {
 
@@ -40,6 +41,10 @@ struct KeyHooks {
   std::function<std::string()> help_text;            // the key page
   std::function<void(const std::string&)> toast;     // a short notice line
   std::function<std::string(std::string_view)> console;  // App::console (tests may wrap it)
+  // A screen that takes every key while it is up (the setup, the app menu): true when used.
+  std::function<bool(const Key&)> modal;
+  std::function<void()> app_menu;  // F2; without it F2 opens the core's settings
+  std::function<bool()> has_mic;   // false: TAB explains instead of doing nothing
 };
 
 class KeyRouter {

@@ -23,6 +23,8 @@
 #include <vector>
 
 #include "drivers.hpp"
+#include "setup_probe.hpp"
+#include "port/setup.hpp"
 #include "hg/app.hpp"
 #include "port/config.hpp"
 #include "port/control.hpp"
@@ -62,7 +64,7 @@ const char* kHelp =
     "y / n\tanswer a question\n"
     "1..6\tpick an answer\n"
     "Ctrl+N\tnew conversation\n"
-    "F2 (Fn+2)\tsettings\n"
+    "F2 (Fn+2)\tmenu: Hermes connection, settings\n"
     "F3 (Fn+3)\tHermes sessions\n"
     "F4 (Fn+4)\twidgets\n"
     "F5 (Fn+5)\tcamera\n"
@@ -307,21 +309,21 @@ int main(int argc, char** argv) {
     transport = std::make_unique<cz::net::WsTransport>(std::move(cb));
   }
 
+  // How this program starts again (after an update, or forgetting the pairing).
+  std::vector<std::string> relaunch = {launch_path};
+  for (int i = 1; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--from-slot" || a == "--slot-pending") continue;
+    if (a == "--launch-path") {
+      ++i;
+      continue;
+    }
+    relaunch.push_back(a);
+  }
+
   // --- updates over Hermes (opt-in) ---------------------------------------------------
   std::unique_ptr<cz::SlotUpdater> updater;
-  if (updates) {
-    std::vector<std::string> relaunch = {launch_path};
-    for (int i = 1; i < argc; ++i) {
-      const std::string a = argv[i];
-      if (a == "--from-slot" || a == "--slot-pending") continue;
-      if (a == "--launch-path") {
-        ++i;
-        continue;
-      }
-      relaunch.push_back(a);
-    }
-    updater = std::make_unique<cz::SlotUpdater>(cfg.update_dir, CZ_BOARD, slot_pending, relaunch);
-  }
+  if (updates) updater = std::make_unique<cz::SlotUpdater>(cfg.update_dir, CZ_BOARD, slot_pending, relaunch);
 
   // --- the app ----------------------------------------------------------------------
   hg::Hal hal;
@@ -413,6 +415,80 @@ int main(int argc, char** argv) {
     overlay.toast(ok ? "Screenshot saved" : "Screenshot failed", sys.now_ms());
     sys.log_from(ok ? hg::LogLevel::Info : hg::LogLevel::Warn, "shot", ok ? path : e);
   };
+  // --- setup at the device, and the app's own menu (F2) ----------------------------------
+  // The configuration file is where the connection lives; the core's own settings follow it.
+  auto core_value = [&app](const char* key) {
+    const std::string r = app.console(std::string("get ") + key);
+    hg::json::Value v;
+    const size_t sp = r.find(' ');
+    return sp != std::string::npos && hg::json::parse(std::string_view(r).substr(sp + 1), v) ? v["value"].as_string()
+                                                                                             : std::string();
+  };
+  if (!cfg.server.empty() && core_value("server") != cfg.server && !core_value("server").empty())
+    app.console("set server " + cfg.server);
+  if (!cfg.token.empty()) app.console("set token " + cfg.token);
+  std::function<void()> control_stop_hook = [&] {
+    drv.stop();  // the camera's subprocess must not outlive the program image
+    transport->close();
+  };
+  auto relaunch_self = [&] {
+    sys.log_from(hg::LogLevel::Info, "main", "starting again");
+    control_stop_hook();
+    std::vector<char*> args;
+    for (auto& a : relaunch) args.push_back(a.data());
+    args.push_back(nullptr);
+    execv(args[0], args.data());
+    std::_Exit(75);
+  };
+  czd::WsProbe probe(loop, [&app] { return app.device_id(); }, [&sys] { return sys.now_ms(); });
+  cz::SetupScreen::Hooks setup_hooks;
+  setup_hooks.save = [&](const cz::SetupScreen::Values& v) {
+    std::string e;
+    if (!cz::save_connection(config_path, v.server, v.name, v.token, &e)) sys.log_from(hg::LogLevel::Warn, "setup", e);
+    cfg.server = v.server;
+    cfg.token = v.token;
+    app.console("set name " + v.name);
+    app.console("set token " + v.token);
+    app.console("set server " + v.server);  // reconnects
+    sys.log_from(hg::LogLevel::Info, "setup", "saved the Hermes connection");
+  };
+  setup_hooks.closed = [&] { overlay.close(); };
+  setup_hooks.changed = [&] { overlay.page_changed(); };
+  cz::SetupScreen setup(probe, setup_hooks);
+  auto open_setup = [&](bool first_run) {
+    cz::SetupScreen::Values v;
+    v.server = app.server_url().empty() ? cfg.server : app.server_url();
+    v.name = core_value("name").empty() ? cfg.name : core_value("name");
+    v.token = cfg.token;
+    setup.open(v, first_run);
+    overlay.open_page([&setup](hg::Canvas& c) { setup.paint(c); });
+  };
+  cz::AppMenu::Hooks menu_hooks;
+  menu_hooks.closed = [&] { overlay.close(); };
+  menu_hooks.changed = [&] { overlay.page_changed(); };
+  cz::AppMenu menu(menu_hooks);
+  auto open_menu = [&] {
+    std::vector<cz::AppMenu::Entry> e;
+    const std::string server = app.server_url().empty() ? std::string("not set") : app.server_url();
+    e.push_back({"Hermes connection", server, [&] { open_setup(false); }, ""});
+    e.push_back({"Gadget settings", "volume, screen, talk mode, checks", [&] { app.open_settings(); }, ""});
+    e.push_back({"Forget pairing", "pair again with a new code", [&] {
+                   app.console("forget-key");
+                   relaunch_self();
+                 },
+                 "Forget this gadget's pairing? Hermes will show it a new pairing code."});
+    e.push_back({"Keys", "what every key does", [&] { overlay.open_help(kHelp); }, ""});
+    e.push_back({"Close", "back to Hermes", nullptr, ""});
+    menu.open(std::move(e), "Hermes Gadget " CZ_VERSION);
+    overlay.open_page([&menu](hg::Canvas& c) { menu.paint(c); });
+  };
+  hooks.modal = [&](const cz::Key& k) {
+    if (setup.is_open()) return setup.key(k);
+    if (menu.is_open()) return menu.key(k);
+    return false;
+  };
+  hooks.app_menu = open_menu;
+  hooks.has_mic = [&hal] { return hal.mic != nullptr; };
   cz::KeyRouter keys(app, overlay, hooks);
   cz::EvdevReader keyboard(
       [&](const std::string&, cz::InputEvent ev) { loop.post([&keys, ev] { keys.on_event(ev); }); },
@@ -525,6 +601,14 @@ int main(int argc, char** argv) {
       return "@ok motion";
     }
     if (cmd == "diag") return app.console("diag");
+    if (cmd == "setup") {
+      open_setup(false);
+      return "@ok setup";
+    }
+    if (cmd == "overlay")
+      return std::string("@overlay ") + (setup.is_open() ? "setup" : menu.is_open() ? "menu"
+                                         : overlay.composing() ? "compose" : overlay.help_open() ? "help" : "none") +
+             (setup.is_open() ? " focus=" + std::to_string(setup.focus()) + " status=" + setup.status() : "");
     if (cmd == "quit") {
       g_quit = true;
       return "@ok quit";
@@ -536,7 +620,8 @@ int main(int argc, char** argv) {
   // --- network --------------------------------------------------------------------------
   bool net_up = false;
   std::string net_detail;
-  uint32_t net_checked = 0, sensors_at = 0, probation_from = sys.now_ms();
+  uint32_t net_checked = 0, sensors_at = 0, probation_from = sys.now_ms(), stuck_hint_at = sys.now_ms();
+  if (app.server_url().empty()) open_setup(true);  // first start: set up at the device
   auto check_network = [&] {
     cz::NetState st;
     if (cfg.network == "always") {
@@ -548,7 +633,7 @@ int main(int argc, char** argv) {
     if (st.up != net_up || st.detail != net_detail || net_checked == 0) {
       net_up = st.up;
       net_detail = st.detail;
-      app.on_network(net_up, net_detail);
+      app.on_network(net_up, net_up ? net_detail : std::string("No network: connect Wi-Fi in Settings"));
     }
   };
 
@@ -577,8 +662,18 @@ int main(int argc, char** argv) {
     }
     // A lost connection whose on_closed the full queue dropped still reaches the app.
     if (transport->take_lost()) app.on_transport_closed("disconnected");
+    probe.tick();
     keys.tick();
     overlay.tick(now);
+    // Wherever the user could get stuck without SSH, the way out is on screen.
+    if (!overlay.active() && now - stuck_hint_at > 12000) {
+      const auto sc = app.screen();
+      if (sc == hg::Screen::Offline || sc == hg::Screen::Connecting || sc == hg::Screen::Error ||
+          sc == hg::Screen::Pairing) {
+        overlay.toast("F2: Hermes connection and settings", now, 5000);
+        stuck_hint_at = now;
+      }
+    }
     drv.tick(app);
     app.tick();
     // An update on probation that never reached Hermes goes back to the previous version.

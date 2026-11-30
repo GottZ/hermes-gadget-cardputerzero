@@ -129,11 +129,18 @@ void KeyRouter::press(uint16_t code, bool repeat) {
     repeat_next_ = now + kRepeatDelayMs;
   }
 
+  // The setup or the app menu owns the keyboard while it is up.
+  if (hooks_.modal && hooks_.modal(Key{code, key_char(code, shift_), ctrl_, shift_})) return;
+
   // TALK: TAB always, Space whenever no message is open. on_button wakes the screen itself.
   if (code == KEY_TAB || (code == KEY_SPACE && !composing)) {
     if (repeat) return;
     if (ov_.help_open()) ov_.close();
     if (composing) return;  // a draft stays open; TAB does nothing over it
+    if (hooks_.has_mic && !hooks_.has_mic()) {
+      if (hooks_.toast) hooks_.toast("No microphone here: type your message");
+      return;
+    }
     talk_key_ = code;
     app_.on_button(hg::Button::Talk, true);
     return;
@@ -206,6 +213,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
       return;
     case KEY_F2:
       if (app_.settings_open()) app_.close_settings();
+      else if (hooks_.app_menu) hooks_.app_menu();
       else app_.open_settings();
       return;
     case KEY_F3:

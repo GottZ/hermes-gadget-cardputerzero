@@ -40,7 +40,7 @@ add_subdirectory(src/audio)
 add_subdirectory(src/periph)
 add_subdirectory(src/port)
 
-add_executable(hermes-gadget-cz src/main.cpp src/drivers.cpp)
+add_executable(hermes-gadget-cz src/main.cpp src/drivers.cpp src/setup_probe.cpp)
 target_include_directories(hermes-gadget-cz PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(hermes-gadget-cz PRIVATE cz_port cz_net cz_audio cz_periph hg_core Threads::Threads)
 target_compile_options(hermes-gadget-cz PRIVATE -Wall -Wextra)

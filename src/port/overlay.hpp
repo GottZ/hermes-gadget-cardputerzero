@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <string>
 
 #include "hg/canvas.hpp"
@@ -56,6 +57,12 @@ class Overlay final : public hg::Display {
   void open_help(std::string text);  // lines separated by '\n'
   void help_scroll(int delta);
 
+  // --- a page another module draws (setup, the app menu) -----------------------
+  using Painter = std::function<void(hg::Canvas&)>;
+  bool page_open() const { return mode_ == Mode::Page; }
+  void open_page(Painter painter);  // replaces composer or help
+  void page_changed() { if (mode_ == Mode::Page) refresh(); }
+
   // --- toast ----------------------------------------------------------------
   void toast(std::string text, uint32_t now_ms, uint32_t for_ms = 1500);
   void tick(uint32_t now_ms);  // ends an expired toast
@@ -64,7 +71,7 @@ class Overlay final : public hg::Display {
   bool active() const { return mode_ != Mode::None; }
 
  private:
-  enum class Mode : uint8_t { None, Compose, Help };
+  enum class Mode : uint8_t { None, Compose, Help, Page };
   void paint(int y0, int y1);
   void paint_compose(hg::Canvas& c);
   void paint_help(hg::Canvas& c);
@@ -82,6 +89,7 @@ class Overlay final : public hg::Display {
   std::string stashed_;    // the draft while walking history
   std::string help_;
   int help_first_ = 0;
+  Painter painter_;
   std::string toast_;
   uint32_t toast_until_ = 0;
 };

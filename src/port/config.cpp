@@ -8,7 +8,12 @@
 #include <fstream>
 #include <sstream>
 
+#include "file_storage.hpp"
 #include "hg/json.hpp"
+
+#include <fcntl.h>
+#include <cerrno>
+#include <cstring>
 
 namespace cz {
 
@@ -79,6 +84,8 @@ bool load_config(const std::string& path, Config& cfg, std::string* error) {
   str(a, "speaker_file", cfg.speaker_file);
   flag(a, "opus", cfg.opus);
   if (a["mic_gain"].is_number()) cfg.mic_gain = a["mic_gain"].as_number();
+  flag(a, "agc", cfg.agc);
+  str(a, "media_role", cfg.media_role);
   const auto& c = v["camera"];
   flag(c, "enabled", cfg.camera);
   num(c, "rotation", cfg.camera_rotation);
@@ -92,6 +99,48 @@ bool load_config(const std::string& path, Config& cfg, std::string* error) {
   if (v["imu"]["axes"].is_array()) {
     cfg.imu_axes.clear();
     for (const auto& e : v["imu"]["axes"].elements()) cfg.imu_axes.push_back(static_cast<int>(e.as_int()));
+  }
+  return true;
+}
+
+}  // namespace cz
+
+namespace cz {
+
+bool save_connection(const std::string& path, const std::string& server, const std::string& name,
+                     const std::string& token, std::string* error) {
+  hg::json::Value doc = hg::json::Value::object();
+  {
+    std::ifstream f(path);
+    if (f) {
+      std::stringstream ss;
+      ss << f.rdbuf();
+      hg::json::Value old;
+      if (hg::json::parse(ss.str(), old) && old.is_object())
+        for (const auto& m : old.members())
+          if (m.first != "server" && m.first != "name" && m.first != "token") doc.set(m.first, m.second);
+    }
+  }
+  doc.set("server", server).set("name", name);
+  if (!token.empty()) doc.set("token", token);
+  const size_t slash = path.rfind('/');
+  if (slash != std::string::npos && !make_private_dir(path.substr(0, slash))) {
+    if (error) *error = "cannot create " + path.substr(0, slash);
+    return false;
+  }
+  const std::string text = doc.dump() + "\n", tmp = path + ".tmp";
+  const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  if (fd < 0) {
+    if (error) *error = tmp + ": " + std::strerror(errno);
+    return false;
+  }
+  bool ok = ::write(fd, text.data(), text.size()) == static_cast<ssize_t>(text.size());
+  ok = ::fsync(fd) == 0 && ok;
+  ok = ::close(fd) == 0 && ok;
+  if (!ok || ::rename(tmp.c_str(), path.c_str()) != 0) {
+    ::unlink(tmp.c_str());
+    if (error) *error = "cannot write " + path;
+    return false;
   }
   return true;
 }

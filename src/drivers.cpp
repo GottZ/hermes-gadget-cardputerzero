@@ -1,8 +1,10 @@
 #include "drivers.hpp"
 
 #include <algorithm>
+#include <mutex>
 #include <sstream>
 
+#include "audio/agc.hpp"
 #include "audio/alsa_audio.hpp"
 #include "audio/opus_decoder.hpp"
 #include "audio/pulse_audio.hpp"
@@ -18,6 +20,38 @@
 
 namespace czd {
 namespace {
+
+// The microphone with the automatic gain in front of the app: each recording
+// starts the gain stage (begin), and every chunk passes through it on its way.
+class AgcMic final : public hg::AudioIn {
+ public:
+  AgcMic(cz::audio::AgcConfig cfg) : agc_(cfg) {}
+  void set_inner(std::unique_ptr<hg::AudioIn> inner) { inner_ = std::move(inner); }
+  bool start(uint32_t rate) override {
+    {
+      std::lock_guard<std::mutex> lock(mu_);
+      agc_.begin(rate);
+    }
+    return inner_ && inner_->start(rate);
+  }
+  void stop() override {
+    if (inner_) inner_->stop();
+  }
+  // On the capture thread.
+  void process(std::vector<int16_t>& pcm) {
+    std::lock_guard<std::mutex> lock(mu_);
+    agc_.process(pcm.data(), pcm.size());
+  }
+  float gain_db() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return agc_.gain_db();
+  }
+
+ private:
+  std::mutex mu_;
+  cz::audio::Agc agc_;
+  std::unique_ptr<hg::AudioIn> inner_;
+};
 
 std::vector<std::string> split_words(const std::string& s) {
   std::istringstream ss(s);
@@ -38,6 +72,7 @@ struct Drivers::Impl {
   std::function<hg::App*()> app;
 
   std::unique_ptr<hg::AudioIn> mic;
+  AgcMic* agc = nullptr;
   std::unique_ptr<hg::AudioOut> speaker;
   std::unique_ptr<cz::audio::OpusDecoder> opus;
   std::unique_ptr<cz::periph::SysfsPower> power;
@@ -66,7 +101,13 @@ Drivers::Drivers(const cz::Config& cfg, cz::MainLoop& loop, cz::LinuxSystem& sys
                  std::function<hg::App*()> app)
     : d_(new Impl(cfg, loop, sys, panel, std::move(app))) {
   Impl& d = *d_;
+  cz::audio::AgcConfig agc_cfg;
+  agc_cfg.enabled = cfg.agc;
+  agc_cfg.fixed_gain = static_cast<float>(cfg.mic_gain);
+  auto agc_mic = std::make_unique<AgcMic>(agc_cfg);
+  d.agc = agc_mic.get();
   auto samples = [&d](std::vector<int16_t> pcm) {
+    if (d.agc) d.agc->process(pcm);
     d.loop.post([&d, pcm = std::move(pcm)] {
       if (hg::App* a = d.app()) a->on_mic_samples(pcm.data(), pcm.size());
     });
@@ -79,11 +120,12 @@ Drivers::Drivers(const cz::Config& cfg, cz::MainLoop& loop, cz::LinuxSystem& sys
     mc.source = cfg.audio_input;
     mc.channels = static_cast<unsigned>(cfg.mic_channels);
     mc.channel = cfg.mic_channel;
-    mc.gain = static_cast<float>(cfg.mic_gain);
+    mc.conn.role = cfg.media_role;
     d.mic = std::make_unique<cz::audio::PulseMic>(mc, samples, d.log("mic"));
     cz::audio::PulseSpeakerConfig sc;
     sc.sink = cfg.audio_output;
     sc.rate = static_cast<unsigned>(cfg.speaker_rate);
+    sc.conn.role = cfg.media_role;
     d.speaker = std::make_unique<cz::audio::PulseSpeaker>(sc, d.log("speaker"));
     d.audio_desc = "pulse";
   } else if (be == "alsa") {
@@ -91,7 +133,6 @@ Drivers::Drivers(const cz::Config& cfg, cz::MainLoop& loop, cz::LinuxSystem& sys
     if (!cfg.audio_input.empty()) mc.device = cfg.audio_input;
     mc.channels = static_cast<unsigned>(cfg.mic_channels);
     mc.channel = cfg.mic_channel;
-    mc.gain = static_cast<float>(cfg.mic_gain);
     d.mic = std::make_unique<cz::audio::AlsaMic>(mc, samples, d.log("mic"));
     cz::audio::AlsaSpeakerConfig sc;
     if (!cfg.audio_output.empty()) sc.device = cfg.audio_output;
@@ -110,6 +151,12 @@ Drivers::Drivers(const cz::Config& cfg, cz::MainLoop& loop, cz::LinuxSystem& sys
     d.audio_desc = "none";
   }
   if (d.speaker && cfg.opus) d.opus = std::make_unique<cz::audio::OpusDecoder>(d.log("opus"));
+  if (d.mic) {  // every microphone goes through the automatic gain
+    agc_mic->set_inner(std::move(d.mic));
+    d.mic = std::move(agc_mic);
+  } else {
+    d.agc = nullptr;
+  }
 
   // --- power and backlight -----------------------------------------------------------------
   if (cfg.power) {
@@ -265,6 +312,7 @@ void Drivers::poll_sensors(hg::App& app) {
 void Drivers::diag(hg::json::Value& port) {
   Impl& d = *d_;
   port.set("audio_backend", d.audio_desc);
+  if (d.agc) port.set("mic_agc_gain_db", static_cast<double>(static_cast<int>(d.agc->gain_db() * 10)) / 10);
   port.set("mic", d.mic != nullptr).set("speaker", d.speaker != nullptr).set("opus", d.opus != nullptr);
   port.set("battery", d.power ? d.power->battery_path() : std::string("none"));
   port.set("backlight", d.backlight != nullptr).set("imu", d.imu != nullptr);

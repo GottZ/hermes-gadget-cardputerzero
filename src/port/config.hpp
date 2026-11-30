@@ -35,7 +35,9 @@ struct Config {
   std::string audio_input, audio_output;  // device / source / sink names ("" = default)
   int mic_rate = 16000, speaker_rate = 24000;
   int mic_channels = 1, mic_channel = -1;
-  double mic_gain = 1.0;  // software gain on the microphone (the system's capture level stays as it is)
+  double mic_gain = 1.0;  // a fixed factor on the microphone before the automatic gain
+  bool agc = true;        // automatic microphone gain (src/audio/agc.hpp); the system's capture level stays as it is
+  std::string media_role;  // PulseAudio media.role of the app's streams (none by default)
   std::string mic_file, speaker_file;  // the file backend
   bool opus = true;
 
@@ -59,6 +61,10 @@ struct Config {
 // file that exists but is not a JSON object.
 bool load_config(const std::string& path, Config& cfg, std::string* error);
 std::string default_config_path();
+// Writes server, name and token into the JSON file at `path` (other keys kept;
+// an empty token is removed), 0600 in a 0700 directory, atomically.
+bool save_connection(const std::string& path, const std::string& server, const std::string& name,
+                     const std::string& token, std::string* error);
 std::string default_state_dir();
 std::string home_dir();
 

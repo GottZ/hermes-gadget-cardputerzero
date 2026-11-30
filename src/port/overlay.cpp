@@ -69,6 +69,7 @@ void Overlay::paint(int y0, int y1) {
   c.set_clip_rows(y0, y1);
   if (mode_ == Mode::Compose) paint_compose(c);
   if (mode_ == Mode::Help) paint_help(c);
+  if (mode_ == Mode::Page && painter_) painter_(c);
   if (!toast_.empty()) paint_toast(c);
 }
 
@@ -163,6 +164,7 @@ std::string Overlay::take() {
 void Overlay::close() {
   if (mode_ == Mode::None) return;
   mode_ = Mode::None;
+  painter_ = nullptr;
   draft_.clear();
   cursor_ = 0;
   history_pos_ = -1;
@@ -192,6 +194,16 @@ void Overlay::paint_compose(hg::Canvas& c) {
   c.fill_rect(cx, cy, cell_w(kScale) - kScale, kScale, kAccent);
   c.fill_rect(0, H - kFooterH, W, 1, kFaint);
   c.text(kPad, H - kFooterH + 4, "Enter send  Esc close  Fn+F/X history", 1, kDim);
+}
+
+// --- page -------------------------------------------------------------------
+
+void Overlay::open_page(Painter painter) {
+  painter_ = std::move(painter);
+  draft_.clear();
+  cursor_ = 0;
+  mode_ = Mode::Page;
+  refresh();
 }
 
 // --- help -------------------------------------------------------------------
