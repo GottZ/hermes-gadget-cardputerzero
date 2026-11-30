@@ -53,13 +53,11 @@ tool; `packaging/check-store-policy.sh` applies them locally.
    (it is optional).
 9. **Names and brand assets.** The description carries the independence
    notice ("Hermes Gadget is an independent, community-made project … not
-   affiliated with Nous Research"). Two points remain your call: the store
-   title contains "Hermes", which the SDK's NOTICE lists as a Nous Research
-   trademark (the SDK itself is published under the same name with the same
-   notice); and the SDK core draws the Hermes Agent mascot on the device
-   screen, so screenshots of those screens put Nous Research's character on
-   the store page. The SDK's mascot README asks to check with Nous Research
-   before using the mascot outside Hermes-related projects.
+   affiliated with Nous Research"). The store title contains
+   "Hermes", which the SDK's NOTICE lists as a Nous Research trademark (the SDK
+   itself is published under the same name with the same notice); the icon and
+   the screenshots show the Hermes Agent mascot, whose use is cleared (see "The
+   icon" below).
 
 ## Check locally
 
@@ -108,16 +106,13 @@ accepts a higher Debian version and replaces the old one. A listing-only change
 
 The app icon (store and launcher) is the Hermes Agent mascot, "Nous Girl", taken
 from the Hermes Gadget SDK at the pinned revision
-(`assets/mascot/nous-girl-white-1024.png`), cropped to the face and laid on a
-dark tile so the white line art reads on the launcher's black home screen and on
-a light store page. It is a brand asset of Nous Research. The SDK includes it
-from the Hermes Agent repository under the MIT License (Copyright (c) 2025 Nous
-Research) and states that the MIT license grants no rights to Nous Research's
-names or marks; its mascot README asks to check with Nous Research before using
-the mascot outside Hermes-related projects. The package names the artwork's
-origin in its copyright file, and the store text says the app is independent and
-not affiliated with or endorsed by Nous Research. Whether the app goes to a public
-store with this icon is your decision; it does not affect building, installing or
-testing. To change the icon, edit `assets/icon/icon.json` (or the picture it names;
-`assets/icon/alt-speech-bubble-1024.png` is a ready alternative) and run
-`.venv/bin/python -I assets/icon/make_icon.py`.
+(`assets/mascot/nous-girl-white-1024.png`), cropped to the face and laid on a dark
+tile so the white line art reads on the launcher's black home screen and on a
+light store page. The artwork comes from the Hermes Agent repository (MIT License,
+Copyright (c) 2025 Nous Research) and is a brand asset of Nous Research; its use as
+this app's icon has been cleared with the rights holder by the publisher. The
+package names the artwork's origin in its copyright file and in NOTICE, and the
+store text says the app is independent and not affiliated with or endorsed by Nous
+Research, as the SDK asks. To change the icon, edit `assets/icon/icon.json` (or the
+picture it names; `assets/icon/alt-speech-bubble-1024.png` is a ready alternative)
+and run `.venv/bin/python -I assets/icon/make_icon.py`.
