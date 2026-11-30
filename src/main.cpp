@@ -1,2 +1,601 @@
-// Placeholder until the port is wired up.
-int main() { return 0; }
+// Hermes Gadget for the M5Stack CardputerZero: wires the CardputerZero drivers
+// to the Hermes Gadget SDK's portable core (hg::App) and runs the app loop.
+//
+//   hermes-gadget-cz [--config FILE] [--state-dir DIR] [--server URL] [--headless]
+//   hermes-gadget-cz ctl [--socket PATH] <command ...>     talk to a running app
+//   hermes-gadget-cz --version
+#include <fcntl.h>
+#include <linux/input-event-codes.h>
+#include <signal.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "drivers.hpp"
+#include "hg/app.hpp"
+#include "port/config.hpp"
+#include "port/control.hpp"
+#include "port/display.hpp"
+#include "port/evdev.hpp"
+#include "port/file_storage.hpp"
+#include "port/keys.hpp"
+#include "port/linux_system.hpp"
+#include "port/main_loop.hpp"
+#include "port/network.hpp"
+#include "port/overlay.hpp"
+#include "port/png.hpp"
+#include "port/updater.hpp"
+
+#ifndef CZ_VERSION
+#define CZ_VERSION "0.0.0"
+#endif
+#ifndef CZ_BOARD
+#define CZ_BOARD "cardputer-zero"
+#endif
+
+namespace {
+
+std::atomic<bool> g_quit{false};
+void on_signal(int) { g_quit = true; }
+
+const char* kHelp =
+    "Hermes Gadget\n"
+    "TAB (hold)\ttalk; release sends\n"
+    "Space (hold)\ttalk, when no message is open\n"
+    "type\twrite a message\n"
+    "Enter\tsend / select / yes\n"
+    "Esc\tcancel, close, no\n"
+    "Esc (hold 3 s)\tleave the app\n"
+    "Fn+F / Fn+X\tscroll up / down\n"
+    "Fn+Z / Fn+C\tprevious / next\n"
+    "y / n\tanswer a question\n"
+    "1..6\tpick an answer\n"
+    "Ctrl+N\tnew conversation\n"
+    "F2 (Fn+2)\tsettings\n"
+    "F3 (Fn+3)\tHermes sessions\n"
+    "F4 (Fn+4)\twidgets\n"
+    "F5 (Fn+5)\tcamera\n"
+    "F10 (Fn+0)\tscreen off / on\n"
+    "F12 (Fn+P)\tnext Hermes profile\n"
+    "Fn+U / Fn+I\tbrightness\n"
+    "Fn+S / Fn+D\tvolume, Fn+A mute\n"
+    "Fn+J\tscreenshot\n"
+    "Fn+H\tthis page";
+
+// evdev key names for the control socket's `key` command.
+const std::map<std::string, uint16_t>& key_names() {
+  static const std::map<std::string, uint16_t> m = [] {
+    std::map<std::string, uint16_t> k = {
+        {"ESC", KEY_ESC}, {"TAB", KEY_TAB}, {"ENTER", KEY_ENTER}, {"SPACE", KEY_SPACE}, {"BACKSPACE", KEY_BACKSPACE},
+        {"DELETE", KEY_DELETE}, {"UP", KEY_UP}, {"DOWN", KEY_DOWN}, {"LEFT", KEY_LEFT}, {"RIGHT", KEY_RIGHT},
+        {"HOME", KEY_HOME}, {"END", KEY_END}, {"PAGEUP", KEY_PAGEUP}, {"PAGEDOWN", KEY_PAGEDOWN},
+        {"LEFTSHIFT", KEY_LEFTSHIFT}, {"LEFTCTRL", KEY_LEFTCTRL}, {"LEFTALT", KEY_LEFTALT}, {"SYSRQ", KEY_SYSRQ},
+        {"HELP", KEY_HELP}, {"MUTE", KEY_MUTE}, {"VOLUMEUP", KEY_VOLUMEUP}, {"VOLUMEDOWN", KEY_VOLUMEDOWN},
+        {"BRIGHTNESSUP", KEY_BRIGHTNESSUP}, {"BRIGHTNESSDOWN", KEY_BRIGHTNESSDOWN}, {"PLAYPAUSE", KEY_PLAYPAUSE},
+        {"F1", KEY_F1}, {"F2", KEY_F2}, {"F3", KEY_F3}, {"F4", KEY_F4}, {"F5", KEY_F5}, {"F6", KEY_F6},
+        {"F7", KEY_F7}, {"F8", KEY_F8}, {"F9", KEY_F9}, {"F10", KEY_F10}, {"F11", KEY_F11}, {"F12", KEY_F12},
+    };
+    const char* letters = "QWERTYUIOPASDFGHJKLZXCVBNM";
+    const uint16_t lcodes[] = {KEY_Q, KEY_W, KEY_E, KEY_R, KEY_T, KEY_Y, KEY_U, KEY_I, KEY_O, KEY_P, KEY_A, KEY_S, KEY_D,
+                               KEY_F, KEY_G, KEY_H, KEY_J, KEY_K, KEY_L, KEY_Z, KEY_X, KEY_C, KEY_V, KEY_B, KEY_N, KEY_M};
+    for (int i = 0; letters[i]; ++i) k[std::string(1, letters[i])] = lcodes[i];
+    const uint16_t dcodes[] = {KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9};
+    for (int i = 0; i < 10; ++i) k[std::string(1, static_cast<char>('0' + i))] = dcodes[i];
+    return k;
+  }();
+  return m;
+}
+
+uint16_t key_code(const std::string& name) {
+  const auto& m = key_names();
+  auto it = m.find(name);
+  if (it != m.end()) return it->second;
+  char* end = nullptr;
+  const long v = std::strtol(name.c_str(), &end, 10);
+  return (end && *end == 0 && v > 0 && v < KEY_MAX) ? static_cast<uint16_t>(v) : 0;
+}
+
+std::string word(std::string& rest) {
+  const size_t sp = rest.find(' ');
+  std::string w = rest.substr(0, sp);
+  rest = sp == std::string::npos ? std::string() : rest.substr(sp + 1);
+  return w;
+}
+
+long rss_kb() {
+  std::ifstream f("/proc/self/status");
+  std::string line;
+  while (std::getline(f, line))
+    if (line.rfind("VmRSS:", 0) == 0) return std::strtol(line.c_str() + 6, nullptr, 10);
+  return -1;
+}
+
+long mem_available_mb() {
+  std::ifstream f("/proc/meminfo");
+  std::string line;
+  while (std::getline(f, line))
+    if (line.rfind("MemAvailable:", 0) == 0) return std::strtol(line.c_str() + 13, nullptr, 10) / 1024;
+  return -1;
+}
+
+std::string timestamp() {
+  time_t t = time(nullptr);
+  tm lt{};
+  localtime_r(&t, &lt);
+  char buf[32];
+  strftime(buf, sizeof(buf), "%Y%m%d-%H%M%S", &lt);
+  return buf;
+}
+
+int ctl_main(int argc, char** argv) {
+  std::string sock = cz::default_state_dir() + "/control.sock";
+  std::string line;
+  for (int i = 2; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--socket" && i + 1 < argc) {
+      sock = argv[++i];
+      continue;
+    }
+    if (!line.empty()) line += ' ';
+    line += a;
+  }
+  if (line.empty()) {
+    std::fprintf(stderr, "usage: hermes-gadget-cz ctl [--socket PATH] <command>   (try: ctl help)\n");
+    return 2;
+  }
+  const std::string reply = cz::control_request(sock, line, 30000);
+  if (reply.empty()) {
+    std::fprintf(stderr, "no answer on %s (is the app running?)\n", sock.c_str());
+    return 1;
+  }
+  std::printf("%s\n", reply.c_str());
+  return reply.rfind("@error", 0) == 0 ? 1 : 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc >= 2 && std::strcmp(argv[1], "ctl") == 0) return ctl_main(argc, argv);
+
+  cz::Config cfg;
+  std::string config_path = cz::default_config_path();
+  bool from_slot = false, slot_pending = false, headless = false;
+  std::string server_override, state_override, launch_path = argv[0];
+  for (int i = 1; i < argc; ++i) {
+    const std::string a = argv[i];
+    auto next = [&](std::string& out) {
+      if (i + 1 < argc) out = argv[++i];
+    };
+    if (a == "--version") {
+      std::printf("hermes-gadget-cz %s (board %s)\n", CZ_VERSION, CZ_BOARD);
+      return 0;
+    } else if (a == "--help" || a == "-h") {
+      std::printf("usage: hermes-gadget-cz [--config FILE] [--state-dir DIR] [--server URL] [--headless]\n"
+                  "       hermes-gadget-cz ctl [--socket PATH] <command>\n");
+      return 0;
+    } else if (a == "--config") {
+      next(config_path);
+    } else if (a == "--state-dir") {
+      next(state_override);
+    } else if (a == "--server") {
+      next(server_override);
+    } else if (a == "--headless") {
+      headless = true;
+    } else if (a == "--from-slot") {
+      from_slot = true;
+    } else if (a == "--slot-pending") {
+      slot_pending = true;
+    } else if (a == "--launch-path") {
+      next(launch_path);
+    }
+  }
+  std::string err;
+  if (!cz::load_config(config_path, cfg, &err)) {
+    std::fprintf(stderr, "config: %s\n", err.c_str());
+    return 2;
+  }
+  if (!server_override.empty()) cfg.server = server_override;
+  if (!state_override.empty()) cfg.state_dir = state_override;
+  if (cfg.state_dir.empty()) cfg.state_dir = cz::default_state_dir();
+  if (headless) cfg.display_device.clear();
+  if (cfg.update_dir.empty()) cfg.update_dir = cfg.state_dir + "/updates";
+  const bool updates = cfg.updates == "hermes";
+
+  // A newer update slot runs in place of this binary (before anything opens a device).
+  if (updates && !from_slot) {
+    char self[4096];
+    const ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
+    if (n > 0) launch_path = std::string(self, static_cast<size_t>(n));
+    const cz::BootChoice boot = cz::choose_boot(cfg.update_dir, CZ_VERSION);
+    if (!boot.note.empty()) std::fprintf(stderr, "update: %s\n", boot.note.c_str());
+    if (!boot.exec_path.empty()) {
+      std::vector<std::string> args = {boot.exec_path};
+      for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
+      args.emplace_back("--from-slot");
+      args.emplace_back("--launch-path");
+      args.push_back(launch_path);
+      if (boot.pending) args.emplace_back("--slot-pending");
+      std::vector<char*> cargv;
+      for (auto& s : args) cargv.push_back(s.data());
+      cargv.push_back(nullptr);
+      execv(cargv[0], cargv.data());
+      std::fprintf(stderr, "update: cannot start %s: %s\n", boot.exec_path.c_str(), std::strerror(errno));
+    }
+  }
+
+  cz::LinuxSystem sys;
+  if (cfg.log_level == "debug") sys.set_min_level(hg::LogLevel::Debug);
+  if (!cz::make_private_dir(cfg.state_dir)) {
+    std::fprintf(stderr, "cannot create %s\n", cfg.state_dir.c_str());
+    return 2;
+  }
+  // One app per state directory (the device identity must never run twice).
+  const int lock_fd = ::open((cfg.state_dir + "/lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+  if (lock_fd < 0 || flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
+    std::fprintf(stderr, "another hermes-gadget-cz runs with %s\n", cfg.state_dir.c_str());
+    return 3;
+  }
+  cz::FileStorage storage(cfg.state_dir);
+  if (!storage.load(&err)) {
+    std::fprintf(stderr, "%s\n", err.c_str());
+    return 2;
+  }
+
+  signal(SIGPIPE, SIG_IGN);
+  struct sigaction sa{};
+  sa.sa_handler = on_signal;
+  sigaction(SIGTERM, &sa, nullptr);
+  sigaction(SIGINT, &sa, nullptr);
+  sigaction(SIGHUP, &sa, nullptr);
+
+  cz::MainLoop loop;
+  auto log = [&sys](const char* tag) {
+    return [&sys, tag](hg::LogLevel lvl, std::string msg) { sys.log_from(lvl, tag, msg); };
+  };
+  hg::App* app_ptr = nullptr;  // set once the app exists; driver threads post through the loop
+
+  // --- display --------------------------------------------------------------------
+  cz::DisplayConfig dcfg;
+  dcfg.device = cfg.display_device;
+  dcfg.rotation = cfg.rotation;
+  dcfg.font_scale = static_cast<uint8_t>(cfg.font_scale);
+  cz::PanelDisplay panel(dcfg);
+  if (!panel.open(&err)) sys.log_from(hg::LogLevel::Warn, "display", err + "; running without the panel");
+  else if (panel.has_panel()) sys.log_from(hg::LogLevel::Info, "display", "panel " + panel.device_path());
+  cz::Overlay overlay(panel);
+
+  // --- drivers (src/drivers.cpp) ---------------------------------------------------
+  czd::Drivers drv(cfg, loop, sys, panel, [&] { return app_ptr; });
+
+  // --- transport --------------------------------------------------------------------
+  std::unique_ptr<cz::net::WsTransport> transport;
+  {
+    cz::net::WsCallbacks cb;
+    auto current = [&](uint32_t gen) { return transport && gen == transport->generation(); };
+    cb.on_open = [&, current](uint32_t gen) {
+      loop.post([&, current, gen] {
+        if (current(gen) && app_ptr) app_ptr->on_transport_open();
+      });
+    };
+    cb.on_text = [&, current](uint32_t gen, std::string text) {
+      loop.post([&, current, gen, text = std::move(text)] {
+        if (current(gen) && app_ptr) app_ptr->on_transport_text(text);
+      });
+    };
+    cb.on_binary = [&, current](uint32_t gen, std::vector<uint8_t> data) {
+      loop.post([&, current, gen, data = std::move(data)] {
+        if (current(gen) && app_ptr) app_ptr->on_transport_binary(data.data(), data.size());
+      });
+    };
+    cb.on_closed = [&, current](uint32_t gen, std::string reason) {
+      loop.post([&, current, gen, reason = std::move(reason)] {
+        if (current(gen) && app_ptr) app_ptr->on_transport_closed(reason);
+      });
+    };
+    cb.log = log("ws");
+    transport = std::make_unique<cz::net::WsTransport>(std::move(cb));
+  }
+
+  // --- updates over Hermes (opt-in) ---------------------------------------------------
+  std::unique_ptr<cz::SlotUpdater> updater;
+  if (updates) {
+    std::vector<std::string> relaunch = {launch_path};
+    for (int i = 1; i < argc; ++i) {
+      const std::string a = argv[i];
+      if (a == "--from-slot" || a == "--slot-pending") continue;
+      if (a == "--launch-path") {
+        ++i;
+        continue;
+      }
+      relaunch.push_back(a);
+    }
+    updater = std::make_unique<cz::SlotUpdater>(cfg.update_dir, CZ_BOARD, slot_pending, relaunch);
+  }
+
+  // --- the app ----------------------------------------------------------------------
+  hg::Hal hal;
+  hal.system = &sys;
+  hal.transport = transport.get();
+  hal.storage = &storage;
+  hal.display = &overlay;
+  hal.mic = drv.mic();
+  hal.speaker = drv.speaker();
+  hal.speaker_decoder = drv.decoder();
+  hal.power = drv.power();
+  hal.camera = drv.camera();
+  hal.updater = updater.get();
+  if (drv.backlight_hook()) panel.set_backlight_hook(drv.backlight_hook());
+
+  hg::DeviceProfile profile;
+  profile.board = CZ_BOARD;
+  profile.firmware = CZ_VERSION;
+  profile.default_name = cfg.name;
+  profile.default_server_url = cfg.server;
+  profile.default_access_token = cfg.token;
+  profile.mic_rate = static_cast<uint32_t>(cfg.mic_rate);
+  profile.speaker_rate = static_cast<uint32_t>(cfg.speaker_rate);
+  profile.has_cancel_button = true;
+  profile.has_scroll_buttons = true;
+  profile.talk_label = "TAB";
+  profile.cancel_label = "ESC";
+  profile.wake_key = true;
+  profile.talk_key = true;
+  profile.motion_sensor = drv.has_motion();
+  profile.sd_log = true;  // the `sd_log` setting mirrors the log to a file in the state directory
+  profile.faces = true;
+  profile.colour_face_alloc = std::malloc;
+  profile.recording_alloc = std::malloc;  // 2 MB at 16 kHz: a lost connection keeps the recording
+  hg::App app(hal, profile);
+  for (auto& action : drv.actions()) app.add_action(std::move(action));
+
+  const std::string log_file = cfg.log_file.empty() ? cfg.state_dir + "/hermes-gadget.log" : cfg.log_file;
+  std::FILE* log_mirror = nullptr;
+  auto apply_sd_log = [&] {
+    if (app.sd_log() && !log_mirror) {
+      log_mirror = std::fopen(log_file.c_str(), "a");
+      if (log_mirror) {
+        std::fputs(sys.recent_log().c_str(), log_mirror);
+        sys.set_mirror(log_mirror);
+      }
+    } else if (!app.sd_log() && log_mirror) {
+      sys.set_mirror(nullptr);
+      std::fclose(log_mirror);
+      log_mirror = nullptr;
+    }
+  };
+  app.on_setting_changed = [&](std::string_view key) {
+    if (key == "sd_log") apply_sd_log();
+  };
+  app.current_wifi = [] { return cz::current_wifi_ssid(); };
+  app.recent_log = [&sys] { return sys.recent_log(); };
+  app.on_diag = [&](hg::json::Value& report) {
+    hg::json::Value port = hg::json::Value::object();
+    port.set("app", "hermes-gadget-cz").set("version", CZ_VERSION).set("rss_kb", rss_kb());
+    port.set("mem_available_mb", mem_available_mb());
+    port.set("panel", panel.has_panel() ? panel.device_path() : std::string("none"));
+    port.set("audio", cfg.audio_backend).set("queue_dropped", static_cast<double>(loop.dropped()));
+    const auto st = transport->stats();
+    port.set("ws_bytes_out", static_cast<double>(st.bytes_out)).set("ws_bytes_in", static_cast<double>(st.bytes_in));
+    port.set("ws_refused", static_cast<double>(st.refused));
+    drv.diag(port);
+    if (updater) port.set("update_dir", cfg.update_dir);
+    report.set("port", port);
+  };
+  app_ptr = &app;
+  app.begin();
+  apply_sd_log();
+  if (panel.has_panel()) panel.repaint();
+  drv.start(app);
+
+  // --- keyboard ----------------------------------------------------------------------
+  cz::KeyHooks hooks;
+  hooks.now = [&sys] { return sys.now_ms(); };
+  hooks.help_text = [] { return std::string(kHelp); };
+  hooks.toast = [&](const std::string& t) { overlay.toast(t, sys.now_ms()); };
+  const std::string shot_dir = cfg.screenshot_dir.empty() ? cz::home_dir() + "/Pictures/Screenshots" : cfg.screenshot_dir;
+  hooks.screenshot = [&] {
+    std::string path = shot_dir + "/hermes-gadget-" + timestamp() + ".png";
+    const auto px = panel.snapshot();
+    std::string e;
+    const bool ok = cz::make_private_dir(shot_dir) &&
+                    cz::write_png_rgb565(path, px.data(), panel.info().width, panel.info().height, false, &e);
+    overlay.toast(ok ? "Screenshot saved" : "Screenshot failed", sys.now_ms());
+    sys.log_from(ok ? hg::LogLevel::Info : hg::LogLevel::Warn, "shot", ok ? path : e);
+  };
+  cz::KeyRouter keys(app, overlay, hooks);
+  cz::EvdevReader keyboard(
+      [&](const std::string&, cz::InputEvent ev) { loop.post([&keys, ev] { keys.on_event(ev); }); },
+      [&sys](const std::string& m) { sys.log_from(hg::LogLevel::Info, "input", m); });
+  if (cfg.keyboard != "none") {
+    const std::string kb = cfg.keyboard == "auto" ? cz::find_keyboard() : cfg.keyboard;
+    if (!kb.empty()) keyboard.start({kb});
+    else sys.log_from(hg::LogLevel::Warn, "input", "no keyboard found");
+  }
+
+  // --- control socket -------------------------------------------------------------------
+  struct Timer {
+    uint32_t at;
+    std::function<void()> fn;
+  };
+  std::vector<Timer> timers;
+  auto feed_key = [&](uint16_t code, int value) { keys.on_event(cz::InputEvent{EV_KEY, code, value}); };
+  auto screenshot_to = [&](const std::string& path, bool from_panel) -> std::string {
+    std::vector<uint16_t> px;
+    if (from_panel) {
+      if (!panel.read_panel(px)) return "@error no panel";
+    } else {
+      px = panel.snapshot();
+    }
+    std::string e;
+    if (!cz::write_png_rgb565(path, px.data(), panel.info().width, panel.info().height, false, &e))
+      return "@error " + e;
+    return "@ok " + path;
+  };
+  cz::ControlSocket control(loop, [&](const std::string& raw) -> std::string {
+    std::string rest = raw;
+    const std::string cmd = word(rest);
+    if (cmd == "help")
+      return "@help status | screen | console <line> | text <msg> | press|release|tap <talk|cancel|up|down> | "
+             "key <NAME|code> [press|release|tap [ms]] | type <text> | screenshot <png> | panelshot <png> | "
+             "event <name> [json] [notify] | sensor <name> <value> | motion <x> <y> <z> | diag | quit";
+    if (cmd == "status") {
+      hg::json::Value s;
+      hg::json::parse(app.status_json(), s);
+      s.set("overlay", overlay.composing() ? "compose" : overlay.help_open() ? "help" : "none");
+      s.set("draft", overlay.draft()).set("rss_kb", rss_kb()).set("version", CZ_VERSION);
+      s.set("panel", panel.has_panel()).set("flushes", static_cast<double>(panel.flushes()));
+      if (updater && updater->pending_verify()) s.set("update_pending", true);
+      return "@status " + s.dump();
+    }
+    if (cmd == "screen") return std::string("@screen ") + hg::screen_name(app.screen());
+    if (cmd == "console") return app.console(rest);
+    if (cmd == "text") {
+      app.submit_text(rest);
+      return "@ok text";
+    }
+    if (cmd == "press" || cmd == "release" || cmd == "tap") {
+      const hg::Button b = rest == "cancel" ? hg::Button::Cancel : rest == "up" ? hg::Button::Up
+                           : rest == "down" ? hg::Button::Down : hg::Button::Talk;
+      if (cmd != "release") app.on_button(b, true);
+      if (cmd != "press") app.on_button(b, false);
+      return "@ok " + cmd;
+    }
+    if (cmd == "key") {
+      const std::string name = word(rest);
+      const uint16_t code = key_code(name);
+      if (!code) return "@error unknown key " + name;
+      const std::string how = rest.empty() ? "tap" : word(rest);
+      const int hold = rest.empty() ? 40 : std::atoi(rest.c_str());
+      if (how == "press") feed_key(code, 1);
+      else if (how == "release") feed_key(code, 0);
+      else {
+        feed_key(code, 1);
+        timers.push_back({sys.now_ms() + static_cast<uint32_t>(hold), [&, code] { feed_key(code, 0); }});
+      }
+      return "@ok key";
+    }
+    if (cmd == "type") {
+      for (char ch : rest) {
+        uint16_t code = 0;
+        bool shift = false;
+        for (uint16_t c = 1; c < 256 && !code; ++c) {
+          if (cz::key_char(c, false) == ch) code = c;
+          else if (cz::key_char(c, true) == ch) code = c, shift = true;
+        }
+        if (!code) return std::string("@error cannot type '") + ch + "'";
+        if (shift) feed_key(KEY_LEFTSHIFT, 1);
+        feed_key(code, 1);
+        feed_key(code, 0);
+        if (shift) feed_key(KEY_LEFTSHIFT, 0);
+      }
+      return "@ok type";
+    }
+    if (cmd == "screenshot" || cmd == "panelshot") return screenshot_to(rest, cmd == "panelshot");
+    if (cmd == "event") {
+      const std::string name = word(rest);
+      bool notify = false;
+      if (rest.size() >= 6 && rest.compare(rest.size() - 6, 6, "notify") == 0) {
+        notify = true;
+        rest.resize(rest.size() - 6);
+      }
+      hg::json::Value data = hg::json::Value::object();
+      if (!rest.empty() && !hg::json::parse(rest, data)) return "@error event data must be JSON";
+      app.emit_event(name, data, notify);
+      return "@ok event";
+    }
+    if (cmd == "sensor") {
+      const std::string name = word(rest);
+      app.set_sensor(name, std::strtod(rest.c_str(), nullptr));
+      return "@ok sensor";
+    }
+    if (cmd == "motion") {
+      const int x = std::atoi(word(rest).c_str()), y = std::atoi(word(rest).c_str()), z = std::atoi(rest.c_str());
+      app.on_motion(static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(z));
+      return "@ok motion";
+    }
+    if (cmd == "diag") return app.console("diag");
+    if (cmd == "quit") {
+      g_quit = true;
+      return "@ok quit";
+    }
+    return "@error unknown command (try: help)";
+  });
+  if (!control.start(cfg.state_dir + "/control.sock", &err)) sys.log_from(hg::LogLevel::Warn, "control", err);
+
+  // --- network --------------------------------------------------------------------------
+  bool net_up = false;
+  std::string net_detail;
+  uint32_t net_checked = 0, sensors_at = 0, probation_from = sys.now_ms();
+  auto check_network = [&] {
+    cz::NetState st;
+    if (cfg.network == "always") {
+      st.up = true;
+      st.detail = "assumed";
+    } else {
+      st = cz::read_net_state();
+    }
+    if (st.up != net_up || st.detail != net_detail || net_checked == 0) {
+      net_up = st.up;
+      net_detail = st.detail;
+      app.on_network(net_up, net_detail);
+    }
+  };
+
+  sys.log_from(hg::LogLevel::Info, "main", std::string("hermes-gadget-cz ") + CZ_VERSION + " on " + CZ_BOARD +
+                                               (from_slot ? " (update slot)" : ""));
+  // --- the loop -------------------------------------------------------------------------
+  while (!g_quit) {
+    loop.run_once(app.dozing() ? static_cast<int>(hg::App::kDozeWaitMs) : 10);
+    const uint32_t now = sys.now_ms();
+    for (size_t i = 0; i < timers.size();) {
+      if (static_cast<int32_t>(now - timers[i].at) >= 0) {
+        auto fn = std::move(timers[i].fn);
+        timers.erase(timers.begin() + static_cast<std::ptrdiff_t>(i));
+        fn();
+      } else {
+        ++i;
+      }
+    }
+    if (net_checked == 0 || now - net_checked >= 2000) {
+      check_network();
+      net_checked = now ? now : 1;
+    }
+    if (now - sensors_at >= 15000 || sensors_at == 0) {
+      sensors_at = now ? now : 1;
+      drv.poll_sensors(app);
+    }
+    // A lost connection whose on_closed the full queue dropped still reaches the app.
+    if (transport->take_lost()) app.on_transport_closed("disconnected");
+    keys.tick();
+    overlay.tick(now);
+    drv.tick(app);
+    app.tick();
+    // An update on probation that never reached Hermes goes back to the previous version.
+    if (updater && updater->pending_verify() && now - probation_from > cz::SlotUpdater::kProbationMs) {
+      sys.log_from(hg::LogLevel::Warn, "update", "no Hermes within five minutes; going back");
+      updater->restart();
+    }
+  }
+
+  sys.log_from(hg::LogLevel::Info, "main", "stopping");
+  control.stop();
+  keyboard.stop();
+  drv.stop();
+  transport->close();
+  if (log_mirror) {
+    sys.set_mirror(nullptr);
+    std::fclose(log_mirror);
+  }
+  return 0;
+}

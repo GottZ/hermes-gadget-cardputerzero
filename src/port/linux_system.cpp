@@ -60,6 +60,10 @@ void LinuxSystem::log_from(hg::LogLevel level, std::string_view tag, std::string
   line.append(tag).append(": ").append(message);
   std::fprintf(stderr, "%s\n", line.c_str());
   std::lock_guard<std::mutex> lock(mu_);
+  if (mirror_) {
+    std::fprintf(mirror_, "%s\n", line.c_str());
+    std::fflush(mirror_);
+  }
   ring_bytes_ += line.size() + 1;
   ring_.push_back(std::move(line));
   while (ring_bytes_ > kRingBytes && !ring_.empty()) {

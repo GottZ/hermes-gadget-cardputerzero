@@ -1,0 +1,48 @@
+// The CardputerZero drivers the app is wired to (audio, power, backlight,
+// motion, headphone jack, camera, IR, system sensors), created from the
+// configuration and torn down in one place. Each driver is optional: a part
+// that is missing or refuses to start leaves its HAL slot empty and the core
+// leaves the feature out of its hello, as the SDK's contract asks.
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+#include "hg/app.hpp"
+#include "net/ws_transport.hpp"
+#include "port/config.hpp"
+#include "port/display.hpp"
+#include "port/linux_system.hpp"
+#include "port/main_loop.hpp"
+
+namespace czd {
+
+class Drivers {
+ public:
+  Drivers(const cz::Config& cfg, cz::MainLoop& loop, cz::LinuxSystem& sys, cz::PanelDisplay& panel,
+          std::function<hg::App*()> app);
+  ~Drivers();
+
+  hg::AudioIn* mic();
+  hg::AudioOut* speaker();
+  hg::AudioDecoder* decoder();
+  hg::Power* power();
+  hg::Camera* camera();
+  std::function<void(uint8_t)> backlight_hook();
+  bool has_motion() const;
+  // Device actions to register before App::begin (camera.capture, ir.send, ir.learn).
+  std::vector<hg::Action> actions();
+
+  void start(hg::App& app);         // threads that feed the app (motion, headphone jack)
+  void tick(hg::App& app);          // camera life cycle
+  void poll_sensors(hg::App& app);  // every 15 s: battery, temperatures, Wi-Fi
+  void diag(hg::json::Value& port);
+  void stop();
+
+ private:
+  struct Impl;
+  std::unique_ptr<Impl> d_;
+};
+
+}  // namespace czd

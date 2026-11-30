@@ -28,7 +28,11 @@ add_subdirectory(${HG_SDK_DIR}/firmware/core ${CMAKE_BINARY_DIR}/hg_core)
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 
+set(CZ_VERSION_OVERRIDE "" CACHE STRING "Report this version instead of the project's (update tests)")
 set(CZ_VERSION ${PROJECT_VERSION})
+if(CZ_VERSION_OVERRIDE)
+  set(CZ_VERSION ${CZ_VERSION_OVERRIDE})
+endif()
 set(CZ_BOARD "cardputer-zero")
 
 add_subdirectory(src/net)
@@ -36,8 +40,10 @@ add_subdirectory(src/audio)
 add_subdirectory(src/periph)
 add_subdirectory(src/port)
 
-add_executable(hermes-gadget-cz src/main.cpp)
+add_executable(hermes-gadget-cz src/main.cpp src/drivers.cpp)
+target_include_directories(hermes-gadget-cz PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(hermes-gadget-cz PRIVATE cz_port cz_net cz_audio cz_periph hg_core Threads::Threads)
+target_compile_options(hermes-gadget-cz PRIVATE -Wall -Wextra)
 target_compile_definitions(hermes-gadget-cz PRIVATE CZ_VERSION="${CZ_VERSION}" CZ_BOARD="${CZ_BOARD}")
 install(TARGETS hermes-gadget-cz RUNTIME DESTINATION bin)
 

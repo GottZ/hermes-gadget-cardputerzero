@@ -66,7 +66,10 @@ bool KeyRouter::modifier(uint16_t code, bool down) {
 
 void KeyRouter::on_event(const InputEvent& ev) {
   if (ev.type != EV_KEY) return;
-  if (modifier(ev.code, ev.value != 0)) return;
+  if (modifier(ev.code, ev.value != 0)) {
+    if (ev.value == 1) app_.wake_display();  // any key lights a dark screen, Shift and Fn too
+    return;
+  }
   if (ev.value == 2) return;  // the driver has no autorepeat; ours runs in tick()
   if (ev.value == 1) press(ev.code, false);
   else release(ev.code);

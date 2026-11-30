@@ -327,3 +327,139 @@ TEST("network: a default route over wlan0 is up, loopback alone is not") {
   CHECK(st.up);
   CHECK_EQ(st.detail, std::string("wlan0"));
 }
+
+// --- updates over Hermes ------------------------------------------------------------
+
+#include "updater.hpp"
+
+namespace {
+std::vector<uint8_t> self_exe() {
+  std::ifstream f("/proc/self/exe", std::ios::binary);
+  return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+}
+}  // namespace
+
+TEST("update: the envelope round-trips and checks board and CPU") {
+  const auto exe = self_exe();
+  const auto img = cz::make_envelope("0.2.0", "cardputer-zero", exe);
+  cz::Envelope env;
+  std::string err;
+  CHECK(cz::parse_envelope(img, env, err));
+  CHECK_EQ(env.version, std::string("0.2.0"));
+  CHECK_EQ(env.board, std::string("cardputer-zero"));
+  CHECK(env.payload == exe);
+  CHECK(cz::elf_for_this_cpu(env.payload, err));
+  std::vector<uint8_t> junk = img;
+  junk[0] = 0;
+  CHECK(!cz::parse_envelope(junk, env, err));
+  std::vector<uint8_t> not_elf(256, 7);
+  CHECK(!cz::elf_for_this_cpu(not_elf, err));
+  CHECK(cz::version_greater("0.1.10", "0.1.9"));
+  CHECK(!cz::version_greater("0.1.0", "0.1.0"));
+  CHECK(cz::version_greater("1.0", "0.9.9"));
+}
+
+TEST("update: install, probation, confirm, and a store update that wins") {
+  const std::string d = scratch("updates");
+  cz::SlotUpdater up(d, "cardputer-zero", false, {});
+  const auto img = cz::make_envelope("0.2.0", "cardputer-zero", self_exe());
+  std::string err;
+  CHECK(up.begin(img.size(), err));
+  for (size_t off = 0; off < img.size(); off += 4096)
+    CHECK(up.write(img.data() + off, std::min<size_t>(4096, img.size() - off), err));
+  CHECK(up.finish(err));
+  // First start after the install: the new version on probation.
+  auto boot = cz::choose_boot(d, "0.1.0");
+  CHECK(boot.pending);
+  CHECK_EQ(boot.exec_path, cz::slot_binary(d, "0.2.0"));
+  // It never confirmed (crash, no Hermes): the next start goes back.
+  boot = cz::choose_boot(d, "0.1.0");
+  CHECK(boot.exec_path.empty());
+  CHECK(access(cz::slot_binary(d, "0.2.0").c_str(), F_OK) != 0);
+  // Install again and confirm this time: it stays.
+  CHECK(up.begin(img.size(), err) && up.write(img.data(), img.size(), err) && up.finish(err));
+  boot = cz::choose_boot(d, "0.1.0");
+  CHECK(boot.pending);
+  cz::SlotUpdater running(d, "cardputer-zero", true, {});
+  CHECK(running.pending_verify());
+  running.confirm();
+  CHECK(!running.pending_verify());
+  boot = cz::choose_boot(d, "0.1.0");
+  CHECK(!boot.pending);
+  CHECK_EQ(boot.exec_path, cz::slot_binary(d, "0.2.0"));
+  // The store installs 0.2.0 or newer: the package wins and the slot goes.
+  boot = cz::choose_boot(d, "0.2.0");
+  CHECK(boot.exec_path.empty());
+  cz::SlotState st;
+  CHECK(cz::read_slot_state(d, st));
+  CHECK(st.current.empty());
+}
+
+TEST("update: an image for another board or with a foreign payload is refused") {
+  const std::string d = scratch("updates2");
+  cz::SlotUpdater up(d, "cardputer-zero", false, {});
+  std::string err;
+  auto img = cz::make_envelope("0.2.0", "cardputer-adv", self_exe());
+  CHECK(up.begin(img.size(), err) && up.write(img.data(), img.size(), err));
+  CHECK(!up.finish(err));
+  CHECK(err.find("cardputer-adv") != std::string::npos);
+  img = cz::make_envelope("0.2.0", "cardputer-zero", std::vector<uint8_t>(4096, 1));
+  CHECK(up.begin(img.size(), err) && up.write(img.data(), img.size(), err));
+  CHECK(!up.finish(err));
+  CHECK(!up.begin(cz::SlotUpdater::kCapacity + 1, err));
+}
+
+// --- golden images: what the panel shows at 320x170 -----------------------------------
+
+#ifdef CZ_GOLDEN_DIR
+namespace {
+// Compares the panel's picture with tests/golden/<name>.png; CZ_UPDATE_GOLDEN=1 rewrites it.
+bool golden(czt::Rig& r, const std::string& name) {
+  const std::string path = std::string(CZ_GOLDEN_DIR) + "/" + name + ".png";
+  const auto px = r.panel.snapshot();
+  if (std::getenv("CZ_UPDATE_GOLDEN")) return cz::write_png_rgb565(path, px.data(), 320, 170, false);
+  std::vector<uint8_t> rgb;
+  int w = 0, h = 0;
+  if (!cz::read_png_rgb(path, rgb, w, h) || w != 320 || h != 170) return false;
+  const std::string actual = std::string(CZ_TEST_DIR) + "/" + name + ".actual.png";
+  for (size_t i = 0; i < px.size(); ++i) {
+    const uint16_t c = static_cast<uint16_t>(((rgb[i * 3] >> 3) << 11) | ((rgb[i * 3 + 1] >> 2) << 5) | (rgb[i * 3 + 2] >> 3));
+    if (c != px[i]) {
+      cz::write_png_rgb565(actual, px.data(), 320, 170, false);
+      std::printf("  golden %s differs at pixel %zu; actual in %s\n", name.c_str(), i, actual.c_str());
+      return false;
+    }
+  }
+  return true;
+}
+}  // namespace
+
+TEST("golden: the composer, the key page and a card at 320x170") {
+  czt::Rig r;
+  r.online();
+  r.advance(500);
+  r.type("Hello gadget, what's up?");
+  CHECK(golden(r, "composer"));
+  r.tap(KEY_ESC);
+  r.advance(100);
+  r.tap(KEY_HELP);
+  CHECK(golden(r, "key-page"));
+  r.tap(KEY_ESC);
+  r.server(R"({"type":"display","title":"Shopping","body":"Milk, eggs, bread and a little cheese.","ttl_s":0,"items":["Milk","Eggs","Bread"],"progress":40})");
+  r.advance(200);
+  CHECK(golden(r, "card-list"));
+}
+#endif
+
+TEST("keys: a modifier alone lights a dark screen and does nothing else") {
+  czt::Rig r;
+  r.online();
+  r.app->console("set screen_timeout 10");
+  r.advance(45000);  // it dims first, then goes dark
+  CHECK(r.app->status_json().find("\"display_sleeping\":true") != std::string::npos);
+  CHECK_EQ(r.backlight, 0);
+  r.tap(KEY_LEFTSHIFT);
+  CHECK(r.app->status_json().find("\"display_sleeping\":false") != std::string::npos);
+  CHECK(r.backlight > 0);
+  CHECK(!r.overlay.composing());
+}

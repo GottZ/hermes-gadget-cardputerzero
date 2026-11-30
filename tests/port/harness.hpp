@@ -80,8 +80,10 @@ struct Rig {
   std::vector<std::string> toasts;
   int screenshots = 0;
 
+  uint8_t backlight = 100;
   Rig() {
     panel.open();
+    panel.set_backlight_hook([this](uint8_t p) { backlight = p; });  // a dimmable panel, as on the device
     hal.system = &sys;
     hal.transport = &sys;
     hal.storage = &sys;

@@ -12,6 +12,8 @@ add_library(cz_port STATIC
   keys.cpp
   control.cpp
   network.cpp
+  config.cpp
+  updater.cpp
 )
 target_include_directories(cz_port PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cz_port PUBLIC hg_core Threads::Threads ZLIB::ZLIB)

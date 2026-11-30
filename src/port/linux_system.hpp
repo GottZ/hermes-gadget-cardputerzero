@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -29,6 +30,11 @@ class LinuxSystem final : public hg::System {
   // The newest log lines, oldest first, at most max_bytes (cut at a line start).
   std::string recent_log(size_t max_bytes = 16 * 1024) const;
   void set_min_level(hg::LogLevel level) { min_level_ = level; }
+  // Also append every line to this file (nullptr: stop). The caller owns it.
+  void set_mirror(std::FILE* f) {
+    std::lock_guard<std::mutex> lock(mu_);
+    mirror_ = f;
+  }
   bool dozing() const { return dozing_; }
 
   // Tests: pin the wall clock (seconds since the epoch, local time zone); 0 follows the OS.
@@ -45,6 +51,7 @@ class LinuxSystem final : public hg::System {
   mutable std::mutex mu_;
   std::deque<std::string> ring_;
   size_t ring_bytes_ = 0;
+  std::FILE* mirror_ = nullptr;
   static constexpr size_t kRingBytes = 32 * 1024;
 };
 
