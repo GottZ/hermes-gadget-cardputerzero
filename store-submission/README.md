@@ -9,8 +9,10 @@ tool; `packaging/check-store-policy.sh` applies them locally.
 |---|---|
 | `meta.json` | The store listing as the store keeps it (`pool/main/hermes-gadget-cz/meta.json`). Use it for the web form. |
 | `app-builder.json` | The same listing in the form `czdev publish` reads (title = `app_name`). Must agree with `meta.json`; the local check compares them. |
-| `hermes-gadget-cz_256.png` | Store icon, 256×256 RGBA, made by `assets/icon/make_icon.py` from the Hermes Agent mascot (see "The icon" below). |
-| `screenshots/` | Empty until real captures from the device are added (see below). |
+| `hermes-gadget-cz_icon.png` | Store icon, 256×256 RGBA (the `<pkg>_icon.png` name most store apps use), made by `assets/icon/make_icon.py` from the Hermes Agent mascot (see "The icon" below). |
+| `screenshots/screenshot-0..5.png` | The six store screenshots (the store's maximum), named like most store apps' (`pool/main/<pkg>/screenshots/screenshot-N.png`), listed in `meta.json`: ready, listening, speaking, a card, an approval question, typing a message |
+| `screenshots-extra/` | Four more of the same run to swap in: pairing (with the protocol's example code), thinking, a reply as text, settings |
+| `release-notes.md` | Notes for the release PR / listing. |
 | `release-notes.md` | Notes for the release PR / listing. |
 
 ## What you have to do or decide before publishing
@@ -23,33 +25,27 @@ tool; `packaging/check-store-policy.sh` applies them locally.
    `source_repo` (the public repository of this port), `author.display_name`
    (shown in the store), `author.github` (czdev overwrites it with the
    logged-in login; keep it correct for the web form).
-3. **Maintainer of the `.deb`.** `packaging/debian/control.in` currently says
-   `Hermes Gadget CardputerZero contributors <noreply@users.noreply.github.com>`,
-   a neutral stand-in. Put in the name and address you want published, for
-   example your GitHub noreply address `<id>+<login>@users.noreply.github.com`
-   (GitHub, Settings, Emails), then rebuild. The store rejects template
-   identities (`TODO`, `Your Name`, `@example.*`, `*.invalid`, `@m5stack.com`),
-   and for manifests without `uploaded_by` it derives the owner's login from a
-   noreply Maintainer address.
-4. **Share code `HGCZ`** is provisional. It was unique among the 249 apps in
-   the local mirror of `CardputerZero/packages` on 2026-11-30; the store checks
-   it again against its current state when the PR is opened. It must not change
-   after the first release.
-5. **Title "Hermes Gadget"** was likewise unique on 2026-11-30 (the store
-   compares case- and whitespace-insensitively).
-6. **Screenshots.** Capture on the real device, PNG, exactly 320×170, 1 to 6
-   files. `meta.json` and `app-builder.json` already list the planned ones;
-   add them under these names or change both lists:
-   - `screenshots/ready.png`: idle, ready for a question
-   - `screenshots/listening.png`: while the talk key is held
-   - `screenshots/thinking.png`: waiting for the agent
-   - `screenshots/speaking.png`: a reply on screen
+3. **Maintainer of the `.deb`** is `Jan-Stefan Janetzky <git@gottz.de>`
+   (`packaging/debian/control.in`). The store rejects template identities and,
+   for manifests without `uploaded_by`, derives the owner's login only from a
+   GitHub noreply address; `czdev publish` writes `uploaded_by` itself.
+4. **Package name `hermes-gadget-cz`, share code `HGCZ`, title "Hermes Gadget"**
+   were all free in the live store index
+   (`https://cardputerzero.github.io/generated/registry.json`, generated
+   2026-12-01 05:01 +08:00, 249 apps). The store checks again when the PR is
+   opened; the share code must not change after the first release.
+6. **Screenshots** are real captures from a CardputerZero, taken with the
+   device's screenshot key (Fn+J) during a neutral demo conversation with the
+   SDK's development server (`tests/e2e/store_shots.py`): 320×170 PNG, each
+   identical to the panel's memory read back right after, apart from the
+   animation frames of the face (at most 53 pixels). No pairing code, host,
+   network name or real conversation is on them.
 7. **Device video.** A first release is never merged automatically: post a
    short video (a phone recording is fine) in the PR comments showing the app
    starting from the launcher, its main features, and exiting (hold ESC for
    three seconds).
-8. **Translations.** The `zh-CN` and `ja` summaries were written by the
-   packaging agent, not by a native speaker; check them or remove `locales`
+8. **Translations.** The `zh-CN` and `ja` summaries were not written by a
+   native speaker; check them or remove `locales`
    (it is optional).
 9. **Names and brand assets.** The description carries the independence
    notice ("Hermes Gadget is an independent, community-made project … not
@@ -91,7 +87,7 @@ the package; post the device video in that PR.
 
 Log in at <https://dev.cardputer.cc/>, upload the `.deb`, and fill in the form
 from `meta.json` (title, summary, description, categories, permissions, share
-code, license, source repository, author) with `hermes-gadget-cz_256.png` as
+code, license, source repository, author) with `hermes-gadget-cz_icon.png` as
 the icon and the screenshots. The portal runs the same checks and opens the
 pull request for you; the device video goes into that PR as well.
 

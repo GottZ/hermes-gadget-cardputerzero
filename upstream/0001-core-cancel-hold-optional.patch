@@ -1,0 +1,67 @@
+diff --git a/docs/porting.md b/docs/porting.md
+index d826cc0..61c70d9 100644
+--- a/docs/porting.md
++++ b/docs/porting.md
+@@ -154,7 +154,7 @@ Boards like the ESP32-S3-BOX family and the ESP32-S3-Touch-AMOLED-1.75 route aud
+ - **Rotary encoder:** detents → `Up` / `Down`; push → `Talk`.
+ - **A single button:** `Talk` only. Long-press handling for `Cancel` belongs in the port.
+ 
+-Set `DeviceProfile::has_cancel_button`, `has_scroll_buttons` and the labels so the hint bar and the `hello` capabilities match the hardware.
++Set `DeviceProfile::has_cancel_button`, `has_scroll_buttons` and the labels so the hint bar and the `hello` capabilities match the hardware. Where a long press of the CANCEL key belongs to something else, such as a Linux launcher that ends the app while ESC is held, set `DeviceProfile::cancel_hold = false`: holding CANCEL then starts no new session (and leaves no interpreter mode), and the port offers `new-session` another way, for example a key chord that runs the console command.
+ 
+ ## Sensors
+ 
+diff --git a/firmware/core/include/hg/app.hpp b/firmware/core/include/hg/app.hpp
+index 79fcee0..1b9367c 100644
+--- a/firmware/core/include/hg/app.hpp
++++ b/firmware/core/include/hg/app.hpp
+@@ -49,6 +49,10 @@ struct DeviceProfile {
+   bool drop_silent_recordings = false;
+   uint32_t speaker_rate = 16000;
+   bool has_cancel_button = true;
++  // Holding CANCEL for 2 s starts a new session (in interpreter mode: leaves it). A board whose
++  // long CANCEL press belongs to something else, such as a launcher that ends the app on a held
++  // ESC, turns it off and starts a session another way (the console's `new-session`).
++  bool cancel_hold = true;
+   bool has_scroll_buttons = false;
+   std::string talk_label = "TALK";
+   std::string cancel_label = "CANCEL";
+diff --git a/firmware/core/src/app.cpp b/firmware/core/src/app.cpp
+index c232110..d71141c 100644
+--- a/firmware/core/src/app.cpp
++++ b/firmware/core/src/app.cpp
+@@ -2793,7 +2793,8 @@ void App::tick() {
+     notice_until_ = 0;
+     update_model();
+   }
+-  if (cancel_held_ && !talk_held_ && !settings_open() && !cancel_long_fired_ && !prompt_showing() && !camera_open_) {
++  if (profile_.cancel_hold && cancel_held_ && !talk_held_ && !settings_open() && !cancel_long_fired_ &&
++      !prompt_showing() && !camera_open_) {
+     uint32_t held = t - cancel_down_at_;
+     if (held >= kNewSessionHoldMs) {
+       cancel_long_fired_ = true;
+diff --git a/firmware/tests/test_app.cpp b/firmware/tests/test_app.cpp
+index a92dbba..de6a48c 100644
+--- a/firmware/tests/test_app.cpp
++++ b/firmware/tests/test_app.cpp
+@@ -1655,6 +1655,20 @@ TEST("app: holding CANCEL starts a new session; a short press still cancels") {
+   CHECK(r.fake.last("cancel") == nullptr);  // the release does not also cancel
+ }
+ 
++TEST("app: a board without the CANCEL hold starts no session from a held CANCEL") {
++  hg::DeviceProfile p = Rig::profile("ws://hermes.local:8765/gadget");
++  p.cancel_hold = false;  // the launcher owns a long ESC
++  Rig r(p);
++  r.bring_online(true);
++  r.app.on_button(hg::Button::Cancel, true);
++  r.advance(3000);
++  CHECK(r.fake.last("session.new") == nullptr);
++  CHECK(r.app.model().hint.find("New session in") != 0);  // no countdown either
++  r.app.on_button(hg::Button::Cancel, false);
++  CHECK(r.app.console("new-session") == "@ok new-session");  // the port's own way still works
++  CHECK(r.fake.last("session.new") != nullptr);
++}
++
+ TEST("app: a new session discards a recording in progress") {
+   Rig r;
+   r.bring_online(true);

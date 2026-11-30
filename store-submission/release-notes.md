@@ -11,7 +11,7 @@ First release for the M5Stack CardputerZero.
 - Needs a Hermes Agent with the Hermes Gadget plugin, reachable over the
   network; voice needs speech recognition and text-to-speech on the agent.
 
-A native Linux port of the open-source Hermes Gadget SDK's device core.
+Built on the Hermes Gadget SDK by Adolanium (https://github.com/Adolanium/hermes-gadget-sdk, MIT license): this app runs the SDK's device core unchanged on the CardputerZero.
 
 Hermes Gadget is an independent, community-made project. It is not affiliated
 with, endorsed by, sponsored by or supported by Nous Research.

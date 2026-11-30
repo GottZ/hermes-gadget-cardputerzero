@@ -1,0 +1,67 @@
+# Proposals for the Hermes Gadget SDK
+
+Prepared here, not submitted. Each item says what the CardputerZero port needs
+from the SDK, how the port copes today, and what is ready to send.
+
+All patches are against SDK commit `1178e2ec4cb0d9a12732bdf79dfcf77f37851564`
+(the pinned submodule).
+
+## 0001: make the CANCEL hold optional (patch, tested)
+
+[0001-core-cancel-hold-optional.patch](0001-core-cancel-hold-optional.patch)
+
+- **Problem.** The core starts a new session when CANCEL is held for 2 s
+  (`App::tick`, `kNewSessionHoldMs`). On the CardputerZero, CANCEL is ESC, and the
+  launcher ends the running app when ESC is held for 3 s. A user leaving the app
+  would first reset their Hermes conversation.
+- **Today.** The port never passes a held ESC to the core: ESC becomes a short CANCEL
+  on release, and only if it was down for less than 0.5 s (when the launcher's exit
+  hint appears). A new session is Ctrl+N, which runs the console's `new-session`.
+- **Patch.** `DeviceProfile::cancel_hold` (default `true`, so no board changes). With
+  it off, holding CANCEL neither counts down nor starts a session nor leaves
+  interpreter mode; `new-session` still works. Adds one test and a paragraph to
+  docs/porting.md.
+- **Checked.** SDK host tests: 739 cases, 0 failed with the patch; the new test fails
+  without the `app.cpp` hunk (`[FAIL] app: a board without the CANCEL hold starts no
+  session from a held CANCEL`, 739 cases, 1 failed).
+
+## 0002: the profile grid and thumbnails on keyboard boards (design)
+
+- **Problem.** The profile grid (`App::open_profile_picker`, `profile_page_step`,
+  `profile_tap`) and with it the profile thumbnails (`caps.faces.thumbs`) exist only
+  with `DeviceProfile::touch_screen` (app.cpp: `open_profile_picker`,
+  `thumb_px_` set up only for touch). A board with a keyboard or Up/Down keys can only
+  step to the next profile from the settings menu, without seeing the list.
+- **Today.** F12 (Fn+P) steps to the next profile (`App::next_agent_profile`), and the
+  settings menu's "Hermes profile" row does the same. The hello does not announce
+  thumbnails, so the host sends none; faces of the profile in use still work.
+- **Proposal.** Let boards with scroll keys open the grid too: a highlighted cell that
+  UP/DOWN (and, where the port maps them, left/right) move, TALK picks, CANCEL closes;
+  announce `caps.faces.thumbs` for them when colour faces are on. The UI already draws
+  a highlighted row for choices (`Ui::choice_*`); the grid needs the same selection
+  state (`profile_sel_`) and a drawn focus ring, plus tests mirroring the touch tests in
+  `test_app.cpp`. Not written as a patch: it touches the UI layout code that the
+  maintainers are still changing (choice-on-touch work merged on 2026-11-29).
+
+## 0003: Linux update images in the plugin (design)
+
+- **Problem.** `plugin/ota.py` accepts only ESP32 app images (`0xE9` header,
+  `esp_app_desc_t`, project `hermes_gadget`, `HGBOARD=` tag).
+- **Today.** The port wraps its binary in exactly that header
+  (`tools/make-update.py`, `src/port/updater.cpp`), so the unchanged plugin accepts it
+  and the core authorizes it as for any board. Updates over Hermes are opt-in in the
+  app; the store is the normal update channel.
+- **Proposal.** A small format the plugin recognises next to ESP32 images, for example
+  a header `HGIMG1\0` + version + board + payload length, with `inspect_image`
+  returning the same `FirmwareImage`. The device side is unchanged (the core never
+  looks inside the image). This would let other Linux hosts (the SDK's own Raspberry Pi
+  client) use `hermes gadget update` too.
+
+## 0004: list the CardputerZero (docs, after a hardware report)
+
+Once a physical verification report exists, a row for "M5Stack CardputerZero (native
+Linux port, separate repository)" in docs/supported-hardware.md and docs/features.md,
+and a sentence in docs/porting.md ("A non-ESP32 device") pointing at a native port as
+the example of "Anything that can run C++17 can host the core". The CONTRIBUTING.md
+board checklist asks for the physical report first; this repository's
+docs/coverage.md and acceptance checklist are the material for it.

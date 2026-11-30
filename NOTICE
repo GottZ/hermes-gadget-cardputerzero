@@ -15,7 +15,7 @@ unchanged. See its LICENSE, NOTICE and THIRD_PARTY_NOTICES.md; the package
 installs them in /usr/share/doc/hermes-gadget-cz/sdk/.
 
 The app icon (assets/icon/hermes-gadget-cz_100.png,
-store-submission/hermes-gadget-cz_256.png) and the face the device core draws are
+store-submission/hermes-gadget-cz_icon.png) and the face the device core draws are
 made from the Hermes Agent mascot artwork as the SDK ships it
 (assets/mascot/nous-girl-white-1024.png), which is based on artwork from the
 Hermes Agent repository, https://github.com/NousResearch/hermes-agent, released

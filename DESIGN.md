@@ -1,0 +1,151 @@
+# Design: Hermes Gadget for the M5Stack CardputerZero
+
+## Goal
+
+A CardputerZero store app that turns the device into a complete Hermes Gadget:
+everything the Hermes Gadget SDK's device side does (docs/features.md and
+docs/protocol.md at the pinned SDK commit), on the CardputerZero's own
+hardware, installable the way the CardputerZero store installs apps. The
+coverage of that goal is tracked row by row in [docs/coverage.md](docs/coverage.md).
+
+## The store's app model (what the app has to fit)
+
+Sources: `CardputerZero/Template`, `CardputerZero/launcher`, `CardputerZero/packages`
+(its PR checks), `CardputerZero/AppBuilder`, the developer docs in
+`CardputerZero/cardputerzero.github.io`, and a read-only survey of a real device
+([device-notes/](device-notes/README.md)).
+
+- A store app is a Debian package (`arm64`) for Debian 13 (trixie). It must ship a
+  launcher entry `usr/share/APPLaunch/applications/<name>.desktop`; every file in a
+  shared directory starts with the package name; no setuid files, no root system
+  services. Metadata (`meta.json`, a 128-512 px square icon, 1-6 screenshots of exactly
+  320x170) goes to `CardputerZero/packages` by pull request; a first release needs a
+  video from a real device.
+- The launcher (APPLaunch, a user service) starts an app's `Exec` as the user, stops
+  drawing while it runs ("external apps own the framebuffer exclusively"), and comes
+  back when the app's process group ends. Holding ESC for 3 s ends the app (SIGTERM,
+  then SIGKILL); the launcher reads ESC on the same keyboard, so apps must not grab it.
+- No toolkit is mandated. The template uses LVGL on fbdev; store apps exist that draw
+  on `/dev/fb0` themselves. Apps reach the hardware directly: fbdev, evdev, PulseAudio
+  (PipeWire), libcamera/rpicam, IIO, LIRC, sysfs.
+
+## Architecture
+
+```
+ CardputerZero (Debian trixie, arm64)                         Hermes host
+ ┌───────────────────────────────────────────────────────┐   ┌───────────────────────────┐
+ │ hermes-gadget-cz (one native process, launched by     │   │ Hermes gateway            │
+ │ APPLaunch from its .desktop entry)                     │   │  + gadget plugin (SDK)    │
+ │                                                       │WS │  or the SDK devserver     │
+ │  hg::App  ← the SDK's portable core, unchanged        │◄─►│                           │
+ │   (protocol, auth, pairing, UI renderer, VAD, ...)    │   └───────────────────────────┘
+ │        ▲ HAL                ▲ events on one thread    │
+ │  port: PanelDisplay+Overlay  KeyRouter (evdev)        │
+ │        WsTransport (RFC 6455, OpenSSL)                │
+ │        Pulse/ALSA mic+speaker, Opus decoder           │
+ │        SysfsPower, Backlight, IMU (IIO), jack, IR     │
+ │        RpicamCamera, SlotUpdater, FileStorage         │
+ │        control socket (scripts, tests, SSH)           │
+ └───────────────────────────────────────────────────────┘
+```
+
+1. **The SDK is a dependency, not a fork.** `third_party/hermes-gadget-sdk` is a git
+   submodule pinned to one commit; its `firmware/core` CMake library (`hg_core`) is
+   compiled unchanged into the app. The SDK's docs/porting.md names this route:
+   "Anything that can run C++17 can host the core ... implement the HAL interfaces and an
+   event loop that calls App::tick()". Bumping the SDK is a submodule update plus the
+   test suites here.
+2. **Native port instead of the SDK's Python Linux client.** The SDK's Linux client runs
+   the core through the simulator's C ABI from Python (websockets, pygame, sounddevice).
+   That ABI has no camera, Opus decoder, power key or update slot, and the Python stack
+   costs tens of MB on a device with 352 MB of RAM and a desktop already running. A
+   native port reaches every HAL interface (`Display`, `AudioIn`, `AudioOut`,
+   `AudioDecoder`, `Transport`, `Storage`, `System`, `Power`, `Camera`, `Updater`) and is
+   one binary with system libraries only (libpulse, libopus, libssl, zlib).
+3. **One app thread.** The core is single-threaded by design. Driver threads (WebSocket
+   I/O, audio capture and playback, keyboard, motion, camera reader, control socket)
+   post closures to `cz::MainLoop`; the loop runs them and `App::tick()` every 10 ms
+   (100 ms while dozing). WebSocket events carry a connection generation, so a late event
+   from a closed connection never reaches the app.
+4. **Display.** The core renders 320x170 RGB565 into memory; `flush(y0, y1)` copies the
+   changed rows into the mmap'd fbdev emulation of the panel-mipi-dbi driver
+   (`/dev/fb_lcd`, found like the launcher finds it), which pushes them to the ST7789.
+   `Overlay` decorates the display for the port's own screens: the composer, the key
+   page, toasts. Without a panel (tests, emulation) the same code runs memory-only, and
+   screenshots compare what the panel would show.
+5. **Store fit.** No root, no service, no autostart: the launcher starts the app; state
+   (device key, settings) lives in `~/.local/state/hermes-gadget-cz/` (0700/0600),
+   configuration in `~/.config/hermes-gadget-cz/config.json`. Updates come from the
+   store; updates pushed by Hermes (`hermes gadget update`) are opt-in (below).
+
+## Keys (320x170 with a 46-key keyboard)
+
+The TCA8418 driver applies the Fn and Sym layers itself; the app sees Linux key codes
+(cardputerzero-v5 device tree: Fn+F/Z/X/C arrows, Fn+1..0 F1..F10, Fn+U/I brightness,
+Fn+A/S/D mute/volume, Fn+H help, Fn+J SysRq). The core knows four buttons (TALK,
+CANCEL, UP, DOWN); `KeyRouter` maps the keyboard onto them and adds typing.
+
+| Key | Action | Why |
+|---|---|---|
+| TAB held | TALK: hold to talk, release to send; tap = select/yes | M5Stack's key guide reserves a long TAB press for "AI voice input" |
+| Space held | TALK too, when no message is open | the largest key |
+| any letter/digit/symbol on Ready or a reply | opens the composer with it | typing is the CardputerZero's strength |
+| Enter | send the message; elsewhere select/yes | |
+| ESC short | CANCEL: discard a recording, stop a turn, close, no | ESC never reaches the core as a hold: a 3 s hold belongs to the launcher, and the core's "hold CANCEL 2 s = new session" would fire first |
+| Ctrl+N | new session (the console's `new-session`) | replaces the CANCEL hold |
+| Backspace | CANCEL/back when no message is open | |
+| Fn+F/X, F/X | UP/DOWN; F/Z/X/C plain only where nothing can be typed | the store's key guide |
+| Fn+Z/C | previous/next widget, else UP/DOWN | |
+| y / n, 1..6 | answer a question, pick a choice | |
+| F2, F3, F4, F5 | settings, sessions dashboard, widgets, camera | |
+| F10, F12 | screen off/on (the core's power key), next Hermes profile | |
+| Fn+U/I, Fn+A/S/D | brightness, mute/volume (the core's own settings, with a toast) | |
+| Fn+J | screenshot to ~/Pictures/Screenshots | the store's key guide |
+| Fn+H / F1 | key page | the store's key guide |
+
+The composer: full screen, 2x text, cursor (Fn+Z/C, Fn+K/N home/end), Backspace and
+Fn+Backspace (delete) with autorepeat (the driver has none), history of sent messages
+(Fn+F/X), 1000 characters. The hint bar of the core reads "Hold TAB to talk".
+
+## Memory (352 MB, about 138 MB available with the desktop)
+
+Measured numbers are in docs/coverage.md. By construction: framebuffer 106 KB, recording
+buffer 2 MB (60 s at 16 kHz, so a lost connection keeps the recording), colour face up to
+~110 KB, speaker ring 4 s at 24 kHz (192 KB), WebSocket queue capped at 2 MB, incoming
+messages capped at 4 MB, main-loop queue capped at 4096 tasks. The camera subprocess
+(rpicam-vid) runs only while the camera screen is open or a capture runs.
+
+## Updates pushed by Hermes (opt-in)
+
+The SDK updates ESP32 firmware over the Hermes connection. For a Linux app the port
+keeps a downloaded version as a slot under its own data directory and never touches the
+package's files: at start the packaged binary runs a newer confirmed slot, or a new slot
+on probation; a slot that does not reach Hermes within five minutes, or crashes first,
+is dropped at the next start; a store update at least as new wins. The image is an
+envelope the **unchanged** Hermes plugin accepts as a firmware image (`tools/make-update.py`).
+Off by default (`"updates": "hermes"` turns it on): the store is the update channel for
+store users. A cleaner host-side format is proposed in `upstream/`.
+
+## What the SDK lacks for this port
+
+See [upstream/README.md](upstream/README.md). In short: the profile grid and profile
+thumbnails are touch-only (a keyboard board switches profiles one by one); the plugin
+only knows ESP32 firmware images; the core's CANCEL hold collides with launchers that
+reserve a long ESC.
+
+## Lead decisions (reversible)
+
+- Package `hermes-gadget-cz`, store title "Hermes Gadget", binary `/usr/bin/hermes-gadget-cz`.
+  The bare name `hermes-gadget` is left for the SDK's author.
+- Icon: the Hermes Agent mascot ("Nous Girl", user's requirement), made from the SDK's
+  `assets/mascot/nous-girl-white-1024.png` by `assets/icon/make_icon.py` from one
+  configuration (`assets/icon/icon.json`): cropped to the face, on a dark tile, line art
+  thickened below 160 px. Attribution in NOTICE and the package's copyright file; the
+  SDK's "Affiliation and trademarks" text is repeated in the store description. Its use
+  as the store icon has been cleared with the rights holder (store-submission/README.md).
+- Audio goes through PulseAudio (PipeWire), as every store app does; ALSA is a
+  configuration option.
+- Wi-Fi setup, tailnet and Bluetooth stay with the OS (NetworkManager, tailscale,
+  BlueZ); the app reports the Wi-Fi it is on.
+- No autostart and no background service: the launcher starts the app; when it is
+  closed the gadget is offline (Hermes holds cards for it; cron deliveries fail).

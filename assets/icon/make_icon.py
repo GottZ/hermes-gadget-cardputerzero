@@ -8,7 +8,7 @@ the launcher's black home screen and on a light store page, and scaled with a
 Lanczos filter, the line art thickened a little first for the small sizes.
 
 Writes:
-  store-submission/hermes-gadget-cz_256.png   store icon (square, 128-512 px)
+  store-submission/hermes-gadget-cz_icon.png   store icon (square, 128-512 px)
   assets/icon/hermes-gadget-cz_100.png        launcher icon (APPLaunch draws 100x100)
   build/icon-preview.png                      the icon at 256, 100, 64, 48 and 32 px
 
@@ -67,7 +67,7 @@ def sized(img: Image.Image, px: int) -> Image.Image:
 def main() -> int:
     cfg = json.loads((ROOT / "assets/icon/icon.json").read_text())
     m = master(cfg)
-    outs = {256: ROOT / "store-submission/hermes-gadget-cz_256.png", 100: ROOT / "assets/icon/hermes-gadget-cz_100.png"}
+    outs = {256: ROOT / "store-submission/hermes-gadget-cz_icon.png", 100: ROOT / "assets/icon/hermes-gadget-cz_100.png"}
     for px, path in outs.items():
         sized(m, px).save(path, format="PNG", optimize=True)
         print(path.relative_to(ROOT))
