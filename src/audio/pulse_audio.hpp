@@ -19,7 +19,7 @@ namespace cz::audio {
 struct PulseConnConfig {
   std::string server;                    // empty: the default (PULSE_SERVER, $XDG_RUNTIME_DIR/pulse/native)
   std::string app_name = "Hermes Gadget";
-  std::string role = "phone";            // media.role: a voice conversation (policies may duck music for it)
+  std::string role;  // media.role; empty (the default) sets none, as the store's own apps do: no role policy ducks or moves other streams
   unsigned connect_timeout_ms = 2000;
 };
 

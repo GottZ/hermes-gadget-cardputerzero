@@ -4,6 +4,7 @@
 # which backends are built.
 add_library(cz_audio STATIC
   pcm_util.cpp
+  agc.cpp
   playback_engine.cpp
   capture_engine.cpp
   wav_io.cpp

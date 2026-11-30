@@ -170,7 +170,7 @@ class PulseSink final : public PlaybackSink {
     period_frames_ = std::max<size_t>(1, static_cast<size_t>(rate) * cfg_.period_ms / 1000);
     const pa_sample_spec ss{PA_SAMPLE_S16LE, rate, 1};
     pa_proplist* pl = pa_proplist_new();
-    pa_proplist_sets(pl, PA_PROP_MEDIA_ROLE, cfg_.conn.role.c_str());
+    if (!cfg_.conn.role.empty()) pa_proplist_sets(pl, PA_PROP_MEDIA_ROLE, cfg_.conn.role.c_str());
     link_.lock();
     stream_ = pa_stream_new_with_proplist(link_.ctx(), "speaker", &ss, nullptr, pl);
     pa_proplist_free(pl);
@@ -319,7 +319,7 @@ class PulseSource final : public CaptureSource {
     pa_channel_map map;
     pa_channel_map_init_extend(&map, channels, PA_CHANNEL_MAP_DEFAULT);
     pa_proplist* pl = pa_proplist_new();
-    pa_proplist_sets(pl, PA_PROP_MEDIA_ROLE, cfg_.conn.role.c_str());
+    if (!cfg_.conn.role.empty()) pa_proplist_sets(pl, PA_PROP_MEDIA_ROLE, cfg_.conn.role.c_str());
     link_.lock();
     stream_ = pa_stream_new_with_proplist(link_.ctx(), "microphone", &ss, &map, pl);
     pa_proplist_free(pl);

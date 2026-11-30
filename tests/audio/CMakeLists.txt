@@ -3,7 +3,7 @@
 # PCMs); the engines are tested through fake devices and the WAV file stand-ins.
 set(CZ_AUDIO_TEST_SOURCES
   ${CZ_CHECK_DIR}/main.cpp
-  test_pcm.cpp
+  test_pcm.cpp test_agc.cpp
   test_engine.cpp
   test_wav.cpp
 )
