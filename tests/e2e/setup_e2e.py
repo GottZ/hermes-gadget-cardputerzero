@@ -29,6 +29,7 @@ from hermes_gadget_plugin.hub import DeviceHub  # noqa: E402
 from hermes_gadget_plugin.store import DeviceStore  # noqa: E402
 
 CONFIG = "~/.config/hermes-gadget-cz/config.json"
+STATE = "~/.local/state/hermes-gadget-cz"
 SOCK = "~/.local/state/hermes-gadget-cz/control.sock"
 
 
@@ -90,8 +91,8 @@ async def main() -> int:
 
     t.ssh(f"mkdir -p {a.remote_dir}/shots")
     # Aside: the configuration in use (kept byte for byte), and the running app (ended the user's way).
-    t.ssh(f"test -f {CONFIG} && cp -p {CONFIG} {CONFIG}.aside; rm -f {CONFIG}; "
-          f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1")
+    t.ssh(f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
+          f"test -f {CONFIG} && mv {CONFIG} {CONFIG}.aside; test -d {STATE} && mv {STATE} {STATE}.aside; true")
     try:
         await hub.start()
         # The launcher with the app's tile, then start it the way a user does.
@@ -161,7 +162,8 @@ async def main() -> int:
     finally:
         # End the test app the user's way, put the configuration back, start the app again with it.
         t.ssh(f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
-              f"rm -f {CONFIG}; test -f {CONFIG}.aside && mv {CONFIG}.aside {CONFIG}")
+              f"rm -rf {CONFIG} {STATE}; test -f {CONFIG}.aside && mv {CONFIG}.aside {CONFIG}; "
+              f"test -d {STATE}.aside && mv {STATE}.aside {STATE}; true")
         await asyncio.sleep(1.0)
         shot = out / "launcher.png"
         e2e_fb = subprocess_out(dest, "head -c 108800 /dev/fb_lcd | base64 -w0")

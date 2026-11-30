@@ -235,9 +235,12 @@ class SshTarget:
     panel = True
 
     def __init__(self, dest: str, sock: str, remote_dir: str, start_cmd: str = "", stop_cmd: str = "",
-                 binary: str = "/usr/bin/hermes-gadget-cz"):
+                 binary: str = "/usr/bin/hermes-gadget-cz", real_keys: bool = True):
         self.dest, self.sock, self.remote_dir, self.binary = dest, sock, remote_dir, binary
         self.start_cmd, self.stop_cmd = start_cmd, stop_cmd
+        # False: the app runs beside the launcher (started over SSH), so keys go through its
+        # control socket; key events on the keyboard node would reach the launcher too.
+        self.real_keys = real_keys
 
     def ssh(self, cmd: str, timeout: float = 30.0) -> str:
         r = subprocess.run(["ssh", "-o", "BatchMode=yes", self.dest, cmd], capture_output=True, text=True,
@@ -375,7 +378,7 @@ class Run:
         return next(iter(self.hub.sessions.values()))
 
     async def key(self, name: str, hold_ms: int = 40):
-        if hasattr(self.t, "inject"):  # the device: through its real keyboard node
+        if getattr(self.t, "real_keys", False):  # the device: through its real keyboard node
             await asyncio.to_thread(self.t.inject, f"{name}:{max(hold_ms, 60)}")
             await asyncio.sleep(0.2)
             return
@@ -383,7 +386,7 @@ class Run:
         await asyncio.sleep(hold_ms / 1000 + 0.15)
 
     async def type_text(self, text: str):
-        if not hasattr(self.t, "inject"):
+        if not getattr(self.t, "real_keys", False):
             await asyncio.to_thread(self.t.ctl, "type " + text)
             return
         specs = []
@@ -687,7 +690,7 @@ async def scenario(run: Run, args) -> None:
 
     async def new_session():
         before = b.new_sessions
-        if hasattr(run.t, "inject"):
+        if getattr(run.t, "real_keys", False):
             await asyncio.to_thread(run.t.inject, "LEFTCTRL+N")
         else:
             await asyncio.to_thread(run.t.ctl, "key LEFTCTRL press")
@@ -708,8 +711,13 @@ async def scenario(run: Run, args) -> None:
             return "host run: audio through files"
         before = len(b.utterances)
         d = shlex.quote(dev.remote_dir + "/..")
-        await asyncio.to_thread(dev.ssh, f"(python3 {d}/inject-keys.py TAB:2800 &) ; sleep 0.6; "
-                                         f"paplay {d}/tone-1000.wav; sleep 1.2", 40)
+        if dev.real_keys:
+            await asyncio.to_thread(dev.ssh, f"(python3 {d}/inject-keys.py TAB:2800 &) ; sleep 0.6; "
+                                             f"paplay {d}/tone-1000.wav; sleep 1.2", 40)
+        else:
+            await asyncio.to_thread(dev.ctl, "key TAB press")
+            await asyncio.to_thread(dev.ssh, f"sleep 0.6; paplay {d}/tone-1000.wav; sleep 0.8", 40)
+            await asyncio.to_thread(dev.ctl, "key TAB release")
         await run.until(lambda: len(b.utterances) > before, timeout=20, what="the utterance at the hub")
         wav = b.utterance_wavs[-1]
         (WORK / "device-utterance.wav").write_bytes(wav)
@@ -881,6 +889,9 @@ async def main() -> int:
     ap.add_argument("--remote-sock", default="")
     ap.add_argument("--start-cmd", default="")
     ap.add_argument("--stop-cmd", default="")
+    ap.add_argument("--direct", default="", help="start this binary on the device over SSH with its own "
+                    "configuration and state under --remote-dir/.. (the user's stay untouched); keys through "
+                    "the control socket")
     ap.add_argument("--only", nargs="*", default=[])
     ap.add_argument("--report", default="")
     ap.add_argument("--update-image", default="")
@@ -910,8 +921,20 @@ async def main() -> int:
     if args.target == "local":
         target = LocalTarget(Path(args.binary), work, url, mic)
     else:
-        target = SshTarget(args.target.split(":", 1)[1], args.remote_sock, args.remote_dir,
-                           start_cmd=args.start_cmd.replace("{url}", url), stop_cmd=args.stop_cmd)
+        dest = args.target.split(":", 1)[1]
+        if args.direct:
+            base = args.remote_dir.rsplit("/", 1)[0]
+            cfg, state = f"{base}/e2e-config.json", f"{base}/e2e-state"
+            conf = json.dumps({"server": url, "name": "E2E CardputerZero", "keyboard": "none",
+                               "screenshot_dir": f"{base}/screenshots", "updates": "hermes",
+                               "update_dir": f"{state}/updates"})
+            start = (f"rm -rf {state}; mkdir -p {state} {base}/screenshots && printf '%s' {shlex.quote(conf)} > {cfg} && "
+                     f"(setsid {args.direct} --config {cfg} --state-dir {state} > {base}/e2e-app.log 2>&1 < /dev/null &)")
+            target = SshTarget(dest, f"{state}/control.sock", args.remote_dir, start_cmd=start, stop_cmd="",
+                               binary=args.direct, real_keys=False)
+        else:
+            target = SshTarget(dest, args.remote_sock, args.remote_dir,
+                               start_cmd=args.start_cmd.replace("{url}", url), stop_cmd=args.stop_cmd)
     run = Run(target, hub, brain, out)
     rss = {}
     try:

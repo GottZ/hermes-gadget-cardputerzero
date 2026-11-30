@@ -37,35 +37,46 @@ from hermes_gadget_plugin.store import DeviceStore  # noqa: E402
 
 FRAME = 320 * 170 * 2
 CONFIG = "~/.config/hermes-gadget-cz/config.json"
+STATE = "~/.local/state/hermes-gadget-cz"
 
 
 class Grabber:
-    """Frames of the panel with their arrival time."""
+    """Frames of the panel with the device's time of each read. The device reads
+    the panel at most every 0.12 s (what the link carries without a backlog) and
+    stops when the stop file appears; the stream is read to its end."""
 
-    def __init__(self, dest: str, path: Path):
-        self.path = path
+    def __init__(self, dest: str, path: Path, stop_file: str):
+        self.path, self.dest, self.stop_file = path, dest, stop_file
         self.times: list[float] = []
+        subprocess.run(["ssh", "-o", "BatchMode=yes", dest, f"rm -f {stop_file}"], check=False)
         self.proc = subprocess.Popen(
-            ["ssh", "-o", "BatchMode=yes", dest, "while :; do head -c 108800 /dev/fb_lcd || break; sleep 0.06; done"],
+            ["ssh", "-o", "BatchMode=yes", dest,
+             f"while [ ! -e {stop_file} ]; do printf '%020.6f' $(date +%s.%N); head -c 108800 /dev/fb_lcd || break; "
+             f"sleep 0.12; done"],
             stdout=subprocess.PIPE)
-        self.stop = False
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.t0 = time.monotonic()
+        self.dev0 = None
         self.thread.start()
 
     def run(self):
         with open(self.path, "wb") as f:
-            while not self.stop:
+            while True:
+                head = self.proc.stdout.read(20)
                 buf = self.proc.stdout.read(FRAME)
-                if not buf or len(buf) < FRAME:
+                if len(head) < 20 or len(buf) < FRAME:
                     break
+                stamp = float(head)
+                if self.dev0 is None:  # the first read: device time to host time
+                    self.dev0 = stamp - (time.monotonic() - self.t0)
                 f.write(buf)
-                self.times.append(time.monotonic() - self.t0)
+                self.times.append(stamp - self.dev0)
 
     def end(self):
-        self.stop = True
+        subprocess.run(["ssh", "-o", "BatchMode=yes", self.dest, f"touch {self.stop_file}"], check=False)
+        self.thread.join(30)
         self.proc.terminate()
-        self.thread.join(5)
+        subprocess.run(["ssh", "-o", "BatchMode=yes", self.dest, f"rm -f {self.stop_file}"], check=False)
 
 
 class VideoBrain(store_shots.DemoBrain):
@@ -126,14 +137,14 @@ async def main() -> int:
                       start_cmd="launcher", stop_cmd="")
     run = e2e.Run(t, hub, brain, work)
     subprocess.run(["scp", "-q", "-o", "BatchMode=yes", a.question, f"{dest}:{a.remote_dir}/question.wav"], check=True)
-    t.ssh(f"test -f {CONFIG} && cp -p {CONFIG} {CONFIG}.aside; rm -f {CONFIG}; "
-          f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1")
+    t.ssh(f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
+          f"test -f {CONFIG} && mv {CONFIG} {CONFIG}.aside; test -d {STATE} && mv {STATE} {STATE}.aside; true")
     marks: dict[str, float] = {}
     await hub.start()
     rec = subprocess.Popen(["ssh", "-o", "BatchMode=yes", dest,
-                            f"timeout 75 parecord --channels=1 --rate=16000 --format=s16le --file-format=wav "
+                            f"timeout -s INT 90 parecord --channels=1 --rate=16000 --format=s16le --file-format=wav "
                             f"{a.remote_dir}/video-audio.wav"])
-    grab = Grabber(dest, work / "frames.raw")
+    grab = Grabber(dest, work / "frames.raw", f"{a.remote_dir}/video.stop")
     brain.t0 = grab.t0
     try:
         await asyncio.sleep(1.5)  # the launcher, the app's tile in the middle
@@ -163,8 +174,10 @@ async def main() -> int:
         await asyncio.to_thread(t.inject, "ENTER")
         await run.wait_screen("ready", timeout=25)
         await asyncio.sleep(1.5)
+        marks["question_from"] = time.monotonic() - grab.t0
         await asyncio.to_thread(t.ssh, f"(python3 {a.remote_dir}/inject-keys.py TAB:4600 &) ; sleep 0.7; "
                                        f"paplay {a.remote_dir}/question.wav; sleep 1.0", 40)
+        marks["question_to"] = time.monotonic() - grab.t0
         await run.wait_screen("responding", timeout=15)
         await run.wait_screen("ready", timeout=30)
         await asyncio.sleep(0.8)
@@ -177,26 +190,43 @@ async def main() -> int:
         await asyncio.sleep(2.2)
         await asyncio.to_thread(t.inject, "N")
         await asyncio.sleep(0.8)
+        marks["menu_from"] = time.monotonic() - grab.t0
         await asyncio.to_thread(t.inject, "F2")
         await asyncio.sleep(2.0)
         await asyncio.to_thread(t.inject, "ESC")
+        marks["menu_to"] = time.monotonic() - grab.t0
         await asyncio.sleep(0.6)
         await asyncio.to_thread(t.inject, "ESC:3600")  # leave: the launcher is back
         await asyncio.sleep(2.0)
     finally:
         grab.end()
-        rec.terminate()
+        t.ssh("pkill -INT -x parecord; sleep 0.5")  # parecord closes the file properly on SIGINT
         await hub.stop()
-        t.ssh(f"rm -f {CONFIG}; test -f {CONFIG}.aside && mv {CONFIG}.aside {CONFIG}")
+        t.ssh(f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
+              f"rm -rf {CONFIG} {STATE}; test -f {CONFIG}.aside && mv {CONFIG}.aside {CONFIG}; "
+              f"test -d {STATE}.aside && mv {STATE}.aside {STATE}; true")
     rec.wait()
     subprocess.run(["scp", "-q", "-o", "BatchMode=yes", f"{dest}:{a.remote_dir}/video-audio.wav",
                     str(work / "audio.wav")], check=True)
     t.ssh(f"rm -f {a.remote_dir}/video-audio.wav")
+    import json
+    (work / "timeline.json").write_text(json.dumps({"times": grab.times, "marks": marks, "speaking": brain.speaking}))
     make_video(work, grab.times, marks, brain.speaking, Path(a.out))
     return 0
 
 
-def make_video(work: Path, times: list[float], marks: dict, speaking: list, out: Path, fps: int = 10):
+def read_pcm(path: Path):
+    """16-bit mono PCM from a WAV, also one whose header sizes were never filled in."""
+    import numpy as np
+    data = path.read_bytes()
+    rate = int.from_bytes(data[24:28], "little") if data[:4] == b"RIFF" else 16000
+    at = data.find(b"data")
+    pcm = data[at + 8:] if at >= 0 else data[44:]
+    return rate, np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2").astype(np.float32)
+
+
+def make_video(work: Path, times: list[float], marks: dict, speaking: list, out: Path, fps: int = 10,
+               max_seconds: float = 58.0):
     import numpy as np
     raw = np.fromfile(work / "frames.raw", dtype="<u2").reshape(-1, 170, 320)
     n = min(len(raw), len(times))
@@ -205,19 +235,27 @@ def make_video(work: Path, times: list[float], marks: dict, speaking: list, out:
     idx = np.searchsorted(np.array(times[:n]), np.arange(0, duration, 1 / fps), side="right") - 1
     frames = raw[np.clip(idx, 0, n - 1)].copy()
     # The Hermes address (field and status line) pixelated while the setup is on screen.
-    a, b = int(marks.get("setup_from", 0) * fps) - 5, int(marks.get("setup_to", 0) * fps) + 15
+    a, b = int(marks.get("setup_from", 0) * fps) - 5, int(marks.get("setup_to", 0) * fps) + 3
     for f in frames[max(0, a):b]:
         for y0, y1 in ((29, 49), (132, 146)):
             block = f[y0:y1].astype(np.uint32)
             f[y0:y1] = np.repeat(np.repeat(block[::8, ::8], 8, axis=0)[: y1 - y0], 8, axis=1)[:, :320].astype(np.uint16)
+    # The app menu names the server under its first row: pixelated wherever the menu is up
+    # (its selected first row's bar colour at both ends of that row).
+    bar = ((24 & 0xF8) << 8) | ((31 & 0xFC) << 3) | (42 >> 3)
+    for f in frames:
+        if f[22, 310] == bar and f[38, 310] == bar:
+            block = f[29:41]
+            f[29:41] = np.repeat(np.repeat(block[::8, ::8], 8, axis=0)[:12], 8, axis=1)[:, :320]
     frames.astype("<u2").tofile(work / "video.raw")
     # Sound: the microphone only while the app spoke, lifted to a listenable level.
-    with wave.open(str(work / "audio.wav")) as w:
-        rate = w.getframerate()
-        pcm = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32)
+    rate, pcm = read_pcm(work / "audio.wav")
     keep = np.zeros_like(pcm)
     lag = 0.0  # parecord starts with the frame grabber, give or take a moment
-    for s, e in speaking:
+    windows = list(speaking)
+    if "question_from" in marks:  # the spoken question, played through the speaker
+        windows.append((marks["question_from"], marks["question_to"]))
+    for s, e in windows:
         i, j = int((s + lag) * rate), int((e + lag) * rate)
         keep[i:j] = pcm[i:j]
     peak = np.abs(keep).max() or 1
@@ -228,12 +266,16 @@ def make_video(work: Path, times: list[float], marks: dict, speaking: list, out:
         w.setframerate(rate)
         w.writeframes(keep.tobytes())
     out.parent.mkdir(parents=True, exist_ok=True)
+    # The store wants a short video: a run longer than max_seconds plays a little faster.
+    speed = max(1.0, (len(frames) / fps) / max_seconds)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb565le", "-s", "320x170",
                     "-r", str(fps), "-i", str(work / "video.raw"), "-i", str(work / "audio-gated.wav"),
-                    "-vf", "scale=960:510:flags=neighbor", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "26",
-                    "-preset", "slow", "-c:a", "aac", "-b:a", "48k", "-shortest", "-movflags", "+faststart",
-                    str(out)], check=True)
-    print(f"{out}: {len(frames) / fps:.1f} s, {out.stat().st_size} bytes, {n} frames grabbed")
+                    "-filter_complex", f"[0:v]setpts=PTS/{speed:.4f},scale=960:510:flags=neighbor[v];"
+                                       f"[1:a]afftdn=nf=-40,loudnorm=I=-20:TP=-2,atempo={speed:.4f},apad[a]",
+                    "-map", "[v]", "-map", "[a]", "-r", str(fps), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-crf", "26", "-preset", "slow", "-c:a", "aac", "-b:a", "48k", "-shortest",
+                    "-movflags", "+faststart", str(out)], check=True)
+    print(f"{out}: {len(frames) / fps / speed:.1f} s (x{speed:.2f}), {out.stat().st_size} bytes, {n} frames grabbed")
 
 
 if __name__ == "__main__":
