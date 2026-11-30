@@ -463,3 +463,17 @@ TEST("keys: a modifier alone lights a dark screen and does nothing else") {
   CHECK(r.backlight > 0);
   CHECK(!r.overlay.composing());
 }
+
+TEST("keys: Fn+J takes a screenshot over the composer and the key page too") {
+  czt::Rig r;
+  r.online();
+  r.type("draft");
+  r.tap(KEY_SYSRQ);
+  CHECK_EQ(r.screenshots, 1);
+  CHECK_EQ(r.overlay.draft(), std::string("draft"));  // and leaves the draft alone
+  r.tap(KEY_ESC);
+  r.tap(KEY_HELP);
+  r.tap(KEY_SYSRQ);
+  CHECK_EQ(r.screenshots, 2);
+  CHECK(r.overlay.help_open());
+}

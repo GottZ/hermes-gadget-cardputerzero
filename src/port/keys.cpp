@@ -149,6 +149,12 @@ void KeyRouter::press(uint16_t code, bool repeat) {
   // Everything else first lights a dark screen, and does nothing more.
   if (!repeat && app_.wake_display()) return;
 
+  // The screenshot key works on every screen, the composer and the key page too.
+  if (code == KEY_SYSRQ || code == KEY_PRINT) {
+    if (!repeat && hooks_.screenshot) hooks_.screenshot();
+    return;
+  }
+
   if (ov_.help_open()) {
     switch (code) {
       case KEY_UP: ov_.help_scroll(-1); return;
@@ -212,10 +218,6 @@ void KeyRouter::press(uint16_t code, bool repeat) {
       return;
     case KEY_F10: app_.on_power_key(); return;
     case KEY_F12: app_.next_agent_profile(); return;
-    case KEY_SYSRQ:
-    case KEY_PRINT:
-      if (hooks_.screenshot) hooks_.screenshot();
-      return;
     case KEY_BRIGHTNESSUP: return step_brightness(10);
     case KEY_BRIGHTNESSDOWN: return step_brightness(-10);
     case KEY_VOLUMEUP: return step_volume(10);
