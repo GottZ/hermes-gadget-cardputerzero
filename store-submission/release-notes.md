@@ -1,0 +1,17 @@
+# Hermes Gadget 0.1.0
+
+First release for the M5Stack CardputerZero.
+
+- Hold a key, ask your own Hermes Agent, and hear and read the reply.
+- Confirmation questions and cards from the agent on the 320×170 screen.
+- Camera snapshots on request, and the IMU and infrared transmitter offered to
+  the agent as tools.
+- Configuration in `~/.config/hermes-gadget-cz/config.json`; an example is
+  installed at `/usr/share/hermes-gadget-cz/config.example.json`.
+- Needs a Hermes Agent with the Hermes Gadget plugin, reachable over the
+  network; voice needs speech recognition and text-to-speech on the agent.
+
+A native Linux port of the open-source Hermes Gadget SDK's device core.
+
+Hermes Gadget is an independent, community-made project. It is not affiliated
+with, endorsed by, sponsored by or supported by Nous Research.

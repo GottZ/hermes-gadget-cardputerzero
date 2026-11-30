@@ -1,0 +1,25 @@
+Hermes Gadget for the M5Stack CardputerZero
+Copyright (c) 2026 The hermes-gadget-cardputerzero contributors. MIT License (LICENSE).
+
+This app is an independent, community-made project. It is not affiliated with,
+endorsed by, sponsored by or supported by Nous Research or M5Stack. "Hermes",
+"Hermes Agent", "Nous Research" and the Hermes Agent mascot (the girl with the
+headphones, sometimes called "Nous Girl") are trademarks or brand assets of Nous
+Research. They appear here to describe compatibility with Hermes Agent; the MIT
+license grants no rights to those names or marks.
+
+third_party/hermes-gadget-sdk (git submodule) is the Hermes Gadget SDK,
+https://github.com/Adolanium/hermes-gadget-sdk, MIT License, Copyright (c) 2026
+Hermes Gadget SDK contributors. Its portable device core is compiled into the app
+unchanged. See its LICENSE, NOTICE and THIRD_PARTY_NOTICES.md; the package
+installs them in /usr/share/doc/hermes-gadget-cz/sdk/.
+
+The app icon (assets/icon/hermes-gadget-cz_100.png,
+store-submission/hermes-gadget-cz_256.png) and the face the device core draws are
+made from the Hermes Agent mascot artwork as the SDK ships it
+(assets/mascot/nous-girl-white-1024.png), which is based on artwork from the
+Hermes Agent repository, https://github.com/NousResearch/hermes-agent, released
+under the MIT License, Copyright (c) 2025 Nous Research. The mascot is Nous
+Research's character and part of their brand.
+
+assets/icon/alt-speech-bubble-1024.png is original artwork of this project (MIT).

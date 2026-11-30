@@ -1,0 +1,72 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: hermes-gadget-cz
+Comment:
+ Hermes Gadget for the M5Stack CardputerZero: a native Linux port of the
+ Hermes Gadget SDK's portable device core. The binary /usr/bin/hermes-gadget-cz
+ links the SDK core statically; the system libraries it uses (glibc,
+ libstdc++, PulseAudio, ALSA, Opus, OpenSSL, zlib) come from their own Debian
+ packages and are not part of this package.
+ .
+ Hermes Gadget is an independent, community-made project. It is not
+ affiliated with, endorsed by, sponsored by or supported by Nous Research.
+ "Hermes", "Hermes Agent", "Nous Research" and the Hermes Agent mascot are
+ trademarks or brand assets of Nous Research, used here only to describe
+ compatibility with Hermes Agent. The licenses below grant no rights to those
+ names or marks.
+
+Files: *
+Copyright: 2026 Hermes Gadget CardputerZero contributors
+License: Expat
+Comment: The CardputerZero port (HAL drivers, input, audio, network,
+ packaging) and its icon, which is original artwork drawn by
+ assets/icon/make_icon.py.
+
+Files: third_party/hermes-gadget-sdk/*
+Copyright: 2026 Hermes Gadget SDK contributors
+License: Expat
+Comment: The SDK's portable device core (firmware/core), compiled into the
+ binary unchanged. Source: https://github.com/Adolanium/hermes-gadget-sdk,
+ revision @SDK_REVISION@. The SDK's LICENSE, NOTICE, THIRD_PARTY_NOTICES.md
+ and the license texts that concern the core are installed in
+ /usr/share/doc/hermes-gadget-cz/sdk/.
+
+Files: third_party/hermes-gadget-sdk/firmware/core/third_party/qrcode/*
+Copyright: 2017 Richard Moore
+           2017 Project Nayuki
+License: Expat
+Comment: QR code encoder vendored from https://github.com/ricmoo/QRCode
+ (revision eafbde494979abc2445c363cc2602230bcbe299c), major parts derived from
+ Project Nayuki's QR Code generator. Modified by the Hermes Gadget SDK
+ (bounded buffers instead of variable-length arrays, two added bounds checks);
+ see the SDK's NOTICE. Upstream license: sdk/LICENSES/QRCode-MIT.txt.
+
+Files: third_party/hermes-gadget-sdk/firmware/core/src/mascot_data.cpp
+ usr/share/APPLaunch/share/images/hermes-gadget-cz.png
+Copyright: 2025 Nous Research
+License: Expat
+Comment: The face bitmaps in the core and the app icon are made from the
+ Hermes Agent mascot artwork as the SDK ships it
+ (assets/mascot/nous-girl-white-1024.png; the icon by assets/icon/make_icon.py:
+ cropped, laid on a dark tile, scaled), originally
+ (https://github.com/NousResearch/hermes-agent, assets/nous-girl-white.svg).
+ The mascot is Nous Research's character and part of their brand; the MIT
+ license covers the artwork's copyright, not the trademark.
+
+License: Expat
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in
+ all copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.

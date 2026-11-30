@@ -1,0 +1,23 @@
+Package: hermes-gadget-cz
+Version: @VERSION@
+Architecture: arm64
+Maintainer: Hermes Gadget CardputerZero contributors <noreply@users.noreply.github.com>
+Installed-Size: @INSTALLED_SIZE@
+Depends: @DEPENDS@
+Recommends: rpicam-apps-lite
+Section: utils
+Priority: optional
+Description: Voice companion for your own Hermes Agent on the CardputerZero
+ Hold a key, ask your own Hermes Agent and hear the answer. Hermes Gadget
+ connects the M5Stack CardputerZero to a Hermes Agent with the Gadget plugin:
+ push-to-talk through the built-in microphone, spoken and written replies,
+ confirmation questions and cards on the 320x170 screen, camera snapshots,
+ and the device's IMU and infrared transmitter as agent tools.
+ .
+ It is a native Linux port of the Hermes Gadget SDK's device core. Real
+ conversations need a reachable Hermes Agent with the Gadget plugin; an
+ example configuration is in /usr/share/hermes-gadget-cz/.
+ .
+ Hermes Gadget is an independent, community-made project. It is not
+ affiliated with, endorsed by, sponsored by or supported by Nous Research.
+ "Hermes" and "Hermes Agent" are used only to describe compatibility.

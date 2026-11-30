@@ -1,0 +1,42 @@
+{
+  "title": "Hermes Gadget",
+  "summary": "Talk to your own Hermes Agent: push to talk, hear and read the reply",
+  "description": "Hold TAB, ask your own Hermes Agent and hear the answer, or just start typing.\n\nHermes Gadget turns the CardputerZero into a pocket companion for a Hermes Agent you run yourself: push-to-talk through the built-in microphone, typed messages on the keyboard, spoken and written replies, confirmation questions and cards from your agent on the screen, camera snapshots on request, and the IMU and the infrared transmitter offered to the agent as tools.\n\nWhat you need: a Hermes Agent with the Hermes Gadget plugin, reachable from the device over the network; for voice, speech recognition and text-to-speech configured on the agent. An example configuration is installed at /usr/share/hermes-gadget-cz/config.example.json; copy it to ~/.config/hermes-gadget-cz/config.json and set your agent's address.\n\nHold ESC for three seconds to quit.\n\nA native Linux port of the open-source Hermes Gadget SDK's device core.\n\nHermes Gadget is an independent, community-made project. It is not affiliated with, endorsed by, sponsored by or supported by Nous Research. \"Hermes\" and \"Hermes Agent\" are trademarks of Nous Research and are used here only to describe compatibility.",
+  "locales": {
+    "zh-CN": {
+      "summary": "与你自己的 Hermes Agent 对话：按键说话，收听并阅读回复"
+    },
+    "ja": {
+      "summary": "自分の Hermes Agent と会話：キーを押して話し、返答を聞いて読める"
+    }
+  },
+  "categories": [
+    "AI",
+    "Hardware & IoT"
+  ],
+  "screenshots": [
+    "screenshots/ready.png",
+    "screenshots/listening.png",
+    "screenshots/thinking.png",
+    "screenshots/speaking.png",
+    "screenshots/compose.png",
+    "screenshots/card-list.png"
+  ],
+  "icon": "hermes-gadget-cz_256.png",
+  "license": "MIT",
+  "source_repo": "https://github.com/REPLACE-ME/hermes-gadget-cardputerzero",
+  "permissions": {
+    "camera": true,
+    "microphone": true,
+    "imu": true,
+    "network": true,
+    "additional_hardware": true,
+    "background_service": false,
+    "external_display": false
+  },
+  "share_code": "HGCZ",
+  "author": {
+    "github": "REPLACE-ME",
+    "display_name": "REPLACE-ME"
+  }
+}

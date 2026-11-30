@@ -1,0 +1,44 @@
+# Cross-build image for hermes-gadget-cz (CardputerZero, arm64).
+#
+# The device runs Debian 13 (trixie) arm64 with glibc 2.41 and the libstdc++
+# of GCC 14.2. This image is the same release on amd64 with the arm64
+# multiarch libraries next to it, so the binary is compiled by trixie's
+# aarch64 GCC 14 and linked against the very library versions the device has.
+# A newer host toolchain (GCC 16) would emit GLIBCXX/GLIBC symbol versions the
+# device does not provide.
+#
+# Built by tools/build-arm64.sh; nothing here needs the network after the
+# image exists. qemu-user runs arm64 binaries for smoke tests without binfmt
+# (tools/run-arm64.sh calls qemu-aarch64 explicitly).
+FROM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
+
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN dpkg --add-architecture arm64 \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      crossbuild-essential-arm64 \
+      cmake \
+      ninja-build \
+      pkgconf \
+      dpkg-dev \
+      file \
+      python3 \
+      qemu-user \
+      lintian \
+      libc6:arm64 \
+      libstdc++6:arm64 \
+      libgcc-s1:arm64 \
+      libpulse-dev:arm64 \
+      libopus-dev:arm64 \
+      libssl-dev:arm64 \
+      libasound2-dev:arm64 \
+      zlib1g-dev:arm64 \
+ && rm -rf /var/lib/apt/lists/*
+
+# Builds run as the caller's UID (docker run --user); keep HOME writable for
+# tools that want one, inside the container only.
+ENV HOME=/tmp \
+    LC_ALL=C.UTF-8
+
+WORKDIR /work

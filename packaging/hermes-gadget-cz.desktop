@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Hermes Gadget
+Comment=Talk to your own Hermes Agent
+Exec=/usr/bin/hermes-gadget-cz
+Icon=share/images/hermes-gadget-cz.png
+Terminal=false
