@@ -1,0 +1,294 @@
+#include "keys.hpp"
+
+#include <linux/input-event-codes.h>
+
+#include <algorithm>
+#include <cstdlib>
+
+namespace cz {
+
+char key_char(uint16_t code, bool shift) {
+  // Base layer (linux,keymap in the v5 overlay).
+  static const struct { uint16_t code; char plain, upper; } kBase[] = {
+      {KEY_1, '1', '1'}, {KEY_2, '2', '2'}, {KEY_3, '3', '3'}, {KEY_4, '4', '4'}, {KEY_5, '5', '5'},
+      {KEY_6, '6', '6'}, {KEY_7, '7', '7'}, {KEY_8, '8', '8'}, {KEY_9, '9', '9'}, {KEY_0, '0', '0'},
+      {KEY_Q, 'q', 'Q'}, {KEY_W, 'w', 'W'}, {KEY_E, 'e', 'E'}, {KEY_R, 'r', 'R'}, {KEY_T, 't', 'T'},
+      {KEY_Y, 'y', 'Y'}, {KEY_U, 'u', 'U'}, {KEY_I, 'i', 'I'}, {KEY_O, 'o', 'O'}, {KEY_P, 'p', 'P'},
+      {KEY_A, 'a', 'A'}, {KEY_S, 's', 'S'}, {KEY_D, 'd', 'D'}, {KEY_F, 'f', 'F'}, {KEY_G, 'g', 'G'},
+      {KEY_H, 'h', 'H'}, {KEY_J, 'j', 'J'}, {KEY_K, 'k', 'K'}, {KEY_L, 'l', 'L'}, {KEY_Z, 'z', 'Z'},
+      {KEY_X, 'x', 'X'}, {KEY_C, 'c', 'C'}, {KEY_V, 'v', 'V'}, {KEY_B, 'b', 'B'}, {KEY_N, 'n', 'N'},
+      {KEY_M, 'm', 'M'}, {KEY_SPACE, ' ', ' '},
+  };
+  // Sym layer: the substitute codes linux,keymap1 reports and the symbol the
+  // user-space keymap (tca8418_keypad_m5stack_keymap.map) gives each.
+  static const struct { uint16_t code; char sym; } kSym[] = {
+      {KEY_LEFTBRACE, '!'}, {KEY_RIGHTBRACE, '@'}, {KEY_SEMICOLON, '#'}, {KEY_APOSTROPHE, '$'},
+      {KEY_GRAVE, '%'}, {KEY_BACKSLASH, '^'}, {KEY_COMMA, '&'}, {KEY_DOT, '*'}, {KEY_SLASH, '('},
+      {KEY_MUHENKAN, ')'}, {KEY_KPASTERISK, '~'}, {KEY_NUMLOCK, '`'}, {KEY_SCROLLLOCK, '_'},
+      {KEY_KP7, '-'}, {KEY_KP8, '+'}, {KEY_KP9, '='}, {KEY_KPMINUS, '['}, {KEY_KP4, ']'},
+      {KEY_KP5, '{'}, {KEY_KP6, '}'}, {KEY_KP1, ';'}, {KEY_KP2, ':'}, {KEY_KP3, '\''},
+      {KEY_KP0, '"'}, {KEY_KPDOT, '<'}, {KEY_ZENKAKUHANKAKU, '>'}, {KEY_102ND, '\\'}, {KEY_RO, '|'},
+      {KEY_KATAKANA, ','}, {KEY_HIRAGANA, '.'}, {KEY_HENKAN, '/'}, {KEY_KATAKANAHIRAGANA, '?'},
+  };
+  for (const auto& k : kBase)
+    if (k.code == code) return shift ? k.upper : k.plain;
+  for (const auto& k : kSym)
+    if (k.code == code) return k.sym;
+  return 0;
+}
+
+KeyRouter::KeyRouter(hg::App& app, Overlay& overlay, KeyHooks hooks)
+    : app_(app), ov_(overlay), hooks_(std::move(hooks)) {
+  if (!hooks_.console) hooks_.console = [this](std::string_view line) { return app_.console(line); };
+  if (!hooks_.now) hooks_.now = [] { return 0u; };
+}
+
+bool KeyRouter::can_type() const {
+  if (!app_.online() || !app_.paired() || app_.settings_open() || app_.camera_open()) return false;
+  const auto s = app_.screen();
+  return s == hg::Screen::Ready || s == hg::Screen::Responding;
+}
+
+bool KeyRouter::modifier(uint16_t code, bool down) {
+  switch (code) {
+    case KEY_LEFTSHIFT:
+    case KEY_RIGHTSHIFT: shift_ = down; return true;
+    case KEY_LEFTCTRL:
+    case KEY_RIGHTCTRL: ctrl_ = down; return true;
+    case KEY_LEFTALT:
+    case KEY_RIGHTALT: alt_ = down; return true;
+    case KEY_CD:   // Sym: the driver switches the layer itself
+    case KEY_DVD:  // Fn: likewise
+      return true;
+    default: return false;
+  }
+}
+
+void KeyRouter::on_event(const InputEvent& ev) {
+  if (ev.type != EV_KEY) return;
+  if (modifier(ev.code, ev.value != 0)) return;
+  if (ev.value == 2) return;  // the driver has no autorepeat; ours runs in tick()
+  if (ev.value == 1) press(ev.code, false);
+  else release(ev.code);
+}
+
+void KeyRouter::pulse(hg::Button b) {
+  app_.on_button(b, true);
+  app_.on_button(b, false);
+}
+
+void KeyRouter::scroll(int dir, int times) {
+  for (int i = 0; i < times; ++i) pulse(dir < 0 ? hg::Button::Up : hg::Button::Down);
+}
+
+std::string KeyRouter::setting(const char* key) {
+  // `@value {"key":...,"value":...}` from the console's get; empty when never set.
+  std::string r = hooks_.console(std::string("get ") + key);
+  const size_t sp = r.find(' ');
+  hg::json::Value v;
+  if (sp == std::string::npos || !hg::json::parse(std::string_view(r).substr(sp + 1), v)) return {};
+  return v["value"].as_string();
+}
+
+void KeyRouter::step_volume(int delta) {
+  const std::string cur = setting("volume");
+  int v = cur.empty() ? 70 : std::atoi(cur.c_str());  // hg::App's default volume
+  if (delta == 0) {  // mute toggles
+    if (v > 0) {
+      volume_before_mute_ = static_cast<uint8_t>(v);
+      v = 0;
+    } else {
+      v = volume_before_mute_ ? volume_before_mute_ : 50;
+    }
+  } else {
+    v = std::clamp(v + delta, 0, 100);
+  }
+  hooks_.console("set volume " + std::to_string(v));
+  if (hooks_.toast) hooks_.toast(v ? "Volume " + std::to_string(v) + "%" : std::string("Muted"));
+}
+
+void KeyRouter::step_brightness(int delta) {
+  const std::string cur = setting("brightness");
+  int v = cur.empty() ? 100 : std::atoi(cur.c_str());  // hg::App's default brightness
+  v = std::clamp(v + delta, 10, 100);  // never fully dark from a key: the screen timeout does that
+  hooks_.console("set brightness " + std::to_string(v));
+  if (hooks_.toast) hooks_.toast("Brightness " + std::to_string(v) + "%");
+}
+
+void KeyRouter::press(uint16_t code, bool repeat) {
+  const uint32_t now = hooks_.now();
+  const bool composing = ov_.composing();
+  const bool repeatable = code == KEY_BACKSPACE || code == KEY_DELETE || code == KEY_UP || code == KEY_DOWN ||
+                          code == KEY_LEFT || code == KEY_RIGHT || code == KEY_PAGEUP || code == KEY_PAGEDOWN ||
+                          (composing && key_char(code, false) != 0);
+  if (!repeat) {
+    repeat_code_ = repeatable ? code : 0;
+    repeat_next_ = now + kRepeatDelayMs;
+  }
+
+  // TALK: TAB always, Space whenever no message is open. on_button wakes the screen itself.
+  if (code == KEY_TAB || (code == KEY_SPACE && !composing)) {
+    if (repeat) return;
+    if (ov_.help_open()) ov_.close();
+    if (composing) return;  // a draft stays open; TAB does nothing over it
+    talk_key_ = code;
+    app_.on_button(hg::Button::Talk, true);
+    return;
+  }
+  if (code == KEY_ESC) {
+    if (!repeat) {
+      esc_down_ = true;
+      esc_down_at_ = now;
+    }
+    return;  // acts on release, and only for a short press
+  }
+
+  // Everything else first lights a dark screen, and does nothing more.
+  if (!repeat && app_.wake_display()) return;
+
+  if (ov_.help_open()) {
+    switch (code) {
+      case KEY_UP: ov_.help_scroll(-1); return;
+      case KEY_DOWN: ov_.help_scroll(1); return;
+      case KEY_PAGEUP: ov_.help_scroll(-8); return;
+      case KEY_PAGEDOWN: ov_.help_scroll(8); return;
+      default: ov_.close(); return;  // any other key closes the page
+    }
+  }
+
+  if (composing) {
+    if (ctrl_ && code == KEY_U) return ov_.clear_line();
+    if (ctrl_ && code == KEY_C) return ov_.close();
+    switch (code) {
+      case KEY_ENTER: {
+        std::string text = ov_.take();
+        if (!text.empty() && app_.online()) app_.submit_text(text);
+        return;
+      }
+      case KEY_BACKSPACE: return ov_.backspace();
+      case KEY_DELETE: return ov_.erase_forward();
+      case KEY_LEFT: return ov_.cursor_left();
+      case KEY_RIGHT: return ov_.cursor_right();
+      case KEY_HOME: return ov_.cursor_home();
+      case KEY_END: return ov_.cursor_end();
+      case KEY_UP: return ov_.history_prev();
+      case KEY_DOWN: return ov_.history_next();
+      default: break;
+    }
+    if (!ctrl_ && !alt_) {
+      if (const char c = key_char(code, shift_)) ov_.insert(c);
+    }
+    return;
+  }
+
+  // Chords.
+  if (ctrl_ && code == KEY_N) {
+    const std::string r = hooks_.console("new-session");
+    if (hooks_.toast) hooks_.toast(r.rfind("@ok", 0) == 0 ? "New session" : "Not connected");
+    return;
+  }
+  if (ctrl_ && code == KEY_C) return pulse(hg::Button::Cancel);
+
+  const auto screen = app_.screen();
+  switch (code) {
+    case KEY_F1:
+    case KEY_HELP:
+      if (hooks_.help_text) ov_.open_help(hooks_.help_text());
+      return;
+    case KEY_F2:
+      if (app_.settings_open()) app_.close_settings();
+      else app_.open_settings();
+      return;
+    case KEY_F3:
+      if (screen == hg::Screen::Ready) pulse(hg::Button::Cancel);  // CANCEL on Ready opens the sessions
+      return;
+    case KEY_F4: app_.open_widgets(); return;
+    case KEY_F5:
+      if (app_.camera_open()) app_.close_camera();
+      else app_.open_camera();
+      return;
+    case KEY_F10: app_.on_power_key(); return;
+    case KEY_F12: app_.next_agent_profile(); return;
+    case KEY_SYSRQ:
+    case KEY_PRINT:
+      if (hooks_.screenshot) hooks_.screenshot();
+      return;
+    case KEY_BRIGHTNESSUP: return step_brightness(10);
+    case KEY_BRIGHTNESSDOWN: return step_brightness(-10);
+    case KEY_VOLUMEUP: return step_volume(10);
+    case KEY_VOLUMEDOWN: return step_volume(-10);
+    case KEY_MUTE: return step_volume(0);
+    case KEY_PLAYPAUSE:
+      if (screen == hg::Screen::Responding) pulse(hg::Button::Cancel);
+      return;
+    case KEY_UP: return scroll(-1);
+    case KEY_DOWN: return scroll(1);
+    case KEY_PAGEUP: return scroll(-1, 4);
+    case KEY_PAGEDOWN: return scroll(1, 4);
+    case KEY_LEFT:
+    case KEY_RIGHT:
+      if (app_.widgets_showing()) app_.widget_step(code == KEY_LEFT ? -1 : 1);
+      else scroll(code == KEY_LEFT ? -1 : 1);
+      return;
+    case KEY_BACKSPACE: return pulse(hg::Button::Cancel);
+    case KEY_ENTER:
+      if (can_type()) return ov_.open_composer("Message to Hermes");
+      return pulse(hg::Button::Talk);  // select, yes, pick
+    default: break;
+  }
+
+  // A question: y / n.  A choice: its number.
+  if (screen == hg::Screen::Prompt && (code == KEY_Y || code == KEY_N)) {
+    hooks_.console(code == KEY_Y ? "yes" : "no");
+    return;
+  }
+  if (screen == hg::Screen::Choice && code >= KEY_1 && code <= KEY_9) {
+    hooks_.console("choose " + std::to_string(code - KEY_1 + 1));
+    return;
+  }
+
+  if (ctrl_ || alt_) return;
+  const char c = key_char(code, shift_);
+  if (!c) return;
+  if (can_type()) {
+    ov_.open_composer("Message to Hermes");
+    ov_.insert(c);
+    return;
+  }
+  // Nothing to type into: F/Z/X/C are the arrow keys (the store's key guide).
+  switch (code) {
+    case KEY_F: return scroll(-1);
+    case KEY_X: return scroll(1);
+    case KEY_Z:
+    case KEY_C:
+      if (app_.widgets_showing()) app_.widget_step(code == KEY_Z ? -1 : 1);
+      else scroll(code == KEY_Z ? -1 : 1);
+      return;
+    default: return;
+  }
+}
+
+void KeyRouter::release(uint16_t code) {
+  if (code == repeat_code_) repeat_code_ = 0;
+  if (code == talk_key_) {
+    talk_key_ = 0;
+    app_.on_button(hg::Button::Talk, false);
+    return;
+  }
+  if (code == KEY_ESC && esc_down_) {
+    esc_down_ = false;
+    if (hooks_.now() - esc_down_at_ >= kEscTapMs) return;  // the launcher's exit gesture, not ours
+    if (ov_.composing() || ov_.help_open()) return ov_.close();
+    pulse(hg::Button::Cancel);
+  }
+}
+
+void KeyRouter::tick() {
+  if (!repeat_code_) return;
+  const uint32_t now = hooks_.now();
+  if (static_cast<int32_t>(now - repeat_next_) < 0) return;
+  repeat_next_ = now + kRepeatEveryMs;
+  press(repeat_code_, true);
+}
+
+}  // namespace cz
