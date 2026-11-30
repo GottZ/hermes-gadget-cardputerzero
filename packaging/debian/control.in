@@ -16,9 +16,9 @@ Description: Voice companion for your own Hermes Agent on the CardputerZero
  .
  Built on the Hermes Gadget SDK by Adolanium
  (https://github.com/Adolanium/hermes-gadget-sdk, MIT license): it runs the
- SDK's device core unchanged. Real
- conversations need a reachable Hermes Agent with the Gadget plugin; an
- example configuration is in /usr/share/hermes-gadget-cz/.
+ SDK's device core unchanged. Real conversations need a reachable Hermes
+ Agent with the Gadget plugin; the app is set up on the device: on first
+ start it asks for the Hermes address, tests it and shows a pairing code.
  .
  Hermes Gadget is an independent, community-made project. It is not
  affiliated with, endorsed by, sponsored by or supported by Nous Research.

@@ -15,16 +15,14 @@ tool; `packaging/check-store-policy.sh` applies them locally.
 | `release-notes.md` | Notes for the release PR / listing. |
 | `release-notes.md` | Notes for the release PR / listing. |
 
-## What you have to do or decide before publishing
+## What is set for publishing
 
-1. **GitHub login.** `czdev login` (GitHub device flow) or log in at
-   <https://dev.cardputer.cc/>. Package names are first come, first served:
-   the GitHub account that publishes `hermes-gadget-cz` first owns it, and only
-   that account can publish updates or unpublish it.
-2. **Replace every `REPLACE-ME`** in `meta.json` and `app-builder.json`:
-   `source_repo` (the public repository of this port), `author.display_name`
-   (shown in the store), `author.github` (czdev overwrites it with the
-   logged-in login; keep it correct for the web form).
+1. **Account.** Published from the GitHub account `GottZ` (`author` in `meta.json`),
+   source at `https://github.com/GottZ/hermes-gadget-cardputerzero` (`source_repo`).
+   Package names are first come, first served: the account that publishes
+   `hermes-gadget-cz` first owns it.
+2. **Screenshots** start with the first-start setup screen, then ready, listening,
+   speaking, a card and an approval question; four more are in `screenshots-extra/`.
 3. **Maintainer of the `.deb`** is `Jan-Stefan Janetzky <git@gottz.de>`
    (`packaging/debian/control.in`). The store rejects template identities and,
    for manifests without `uploaded_by`, derives the owner's login only from a
@@ -34,20 +32,22 @@ tool; `packaging/check-store-policy.sh` applies them locally.
    (`https://cardputerzero.github.io/generated/registry.json`, generated
    2026-12-01 05:01 +08:00, 249 apps). The store checks again when the PR is
    opened; the share code must not change after the first release.
-6. **Screenshots** are real captures from a CardputerZero, taken with the
-   device's screenshot key (Fn+J) during a neutral demo conversation with the
-   SDK's development server (`tests/e2e/store_shots.py`): 320×170 PNG, each
-   identical to the panel's memory read back right after, apart from the
-   animation frames of the face (at most 53 pixels). No pairing code, host,
-   network name or real conversation is on them.
-7. **Device video.** A first release is never merged automatically: post a
-   short video (a phone recording is fine) in the PR comments showing the app
-   starting from the launcher, its main features, and exiting (hold ESC for
-   three seconds).
-8. **Translations.** The `zh-CN` and `ja` summaries were not written by a
+5. **How the screenshots were made.** Real captures from a CardputerZero: the setup
+   screen read back from the panel during `tests/e2e/setup_e2e.py`, the others taken
+   with the device's screenshot key (Fn+J) during a neutral demo conversation with the
+   SDK's development server (`tests/e2e/store_shots.py`), each identical to the
+   panel's memory read back right after, apart from the face's animation frames. No
+   pairing code of a real Hermes, host, network name or real conversation is on them.
+6. **Device video.** A first release is never merged automatically: the PR needs a
+   short video of the app on a real device. `out/demo-video.mp4` is an on-device
+   screen capture of the framebuffer, recorded on a CardputerZero
+   (`tests/e2e/demo_video.py`): start from the launcher, the setup, pairing, a typed
+   and a spoken question with answers, a card, a question answered no, the app menu,
+   and leaving with a long ESC.
+7. **Translations.** The `zh-CN` and `ja` summaries were not written by a
    native speaker; check them or remove `locales`
    (it is optional).
-9. **Names and brand assets.** The description carries the independence
+8. **Names and brand assets.** The description carries the independence
    notice ("Hermes Gadget is an independent, community-made project … not
    affiliated with Nous Research"). The store title contains
    "Hermes", which the SDK's NOTICE lists as a Nous Research trademark (the SDK
@@ -68,20 +68,42 @@ locally pass, the local extras pass, and nothing from the list above is left.
 
 ## Publish with czdev
 
-```bash
-git clone https://github.com/CardputerZero/AppBuilder.git
-cd /path/to/hermes-gadget-cardputerzero/store-submission
-/path/to/AppBuilder/czdev login
-/path/to/AppBuilder/czdev publish --deb ../out/hermes-gadget-cz_0.1.0_arm64.deb
-```
+`czdev` is CardputerZero's publishing tool (`https://github.com/CardputerZero/AppBuilder`,
+read at commit `fe26c88`). It needs Python 3, git and `dpkg-deb`, and a GitHub token
+with the `public_repo` scope in `~/.czdev/credentials`.
 
-Run it from this directory: czdev looks for `app-builder.json` in the current
-directory, and the icon and screenshot paths in it are relative to here. czdev
-pre-checks the metadata with the store's own script, uploads the `.deb` to a
-`czdev-buffer` release in your fork of `CardputerZero/packages`, and opens a
-pull request that adds `pool/main/hermes-gadget-cz/` (meta.json, icon,
-screenshots and a `.deb.release.json` manifest). The store's CI then validates
-the package; post the device video in that PR.
+1. **The tool.** `git clone https://github.com/CardputerZero/AppBuilder.git ~/czdev-appbuilder`
+2. **Log in** (once), either way:
+   - `~/czdev-appbuilder/czdev login`: GitHub's device flow. It prints a code to enter at
+     <https://github.com/login/device> in any browser, a phone's will do.
+   - Without a browser, from an existing `gh` login whose token has `repo` or
+     `public_repo` (the token goes through a pipe, never onto a command line):
+
+     ```bash
+     gh auth token | python3 -c 'import json,os,sys,time; t=sys.stdin.read().strip(); p=os.path.expanduser("~/.czdev"); os.makedirs(p, exist_ok=True); f=os.path.join(p,"credentials"); open(f,"w").write(json.dumps({"github_token": t, "github_username": "GottZ", "created_at": str(int(time.time()))})); os.chmod(f, 0o600)'
+     ```
+3. **Build and check** (in this repository): `tools/build-arm64.sh`, then
+   `packaging/check-store-policy.sh` must end in `RESULT: READY`.
+4. **Publish.** This host has no `dpkg-deb`, so run czdev in the build image:
+
+   ```bash
+   tools/czdev-publish.sh ~/czdev-appbuilder
+   ```
+
+   (On a Debian machine with `dpkg-deb`, the same is
+   `cd store-submission && ~/czdev-appbuilder/czdev publish --deb ../out/hermes-gadget-cz_0.1.0_arm64.deb`.)
+   czdev reads `app-builder.json` here (icon and screenshot paths are relative to this
+   directory), checks the metadata with the store's own script, forks
+   `CardputerZero/packages` into the logged-in account, uploads the `.deb` to a
+   `czdev-buffer` release there and opens a pull request that adds
+   `pool/main/hermes-gadget-cz/` (`meta.json`, `hermes-gadget-cz_icon.png`,
+   `screenshots/`, `hermes-gadget-cz_0.1.0_arm64.deb.release.json`).
+5. **After the PR.** The store's CI checks the package. A first release is never merged
+   automatically (`validate-pr.yml`: "a short video of the app running on a real device
+   in this PR"): drag `out/demo-video.mp4` into a PR comment, with the line
+   "On-device screen capture of the framebuffer, recorded on a CardputerZero", and wait
+   for an admin to review and merge. From then on, `hermes-gadget-cz` belongs to the
+   account that published it.
 
 ## Publish through the web portal
 
