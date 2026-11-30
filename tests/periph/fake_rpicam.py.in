@@ -1,0 +1,116 @@
+#!@CZ_PERIPH_PYTHON@ -I
+"""Test stand-in for rpicam-vid (rpicam-apps 1.15).
+
+Takes the options the camera driver passes and answers like rpicam-vid:
+--list-cameras prints the camera list; otherwise it writes synthetic I420
+frames to stdout ("-o -"), rows padded to FAKE_STRIDE_ALIGN bytes like the
+ISP's buffers, at --framerate (default 30), until --frames is reached or it
+is killed.
+
+Environment:
+  FAKE_RPICAM_MODE      normal | nocamera | noframes | hang
+  FAKE_RPICAM_ARGV_LOG  a file each invocation appends its argv to (JSON, one line)
+  FAKE_STRIDE_ALIGN     row alignment in bytes (default 64)
+
+Live-view frames: left half red, right half blue. With --frames N, frames
+before the last are grey and the last is green on top, red below.
+"""
+import json
+import os
+import signal
+import sys
+import time
+
+# Full-range BT.601 (sYCC), the colour space rpicam asks libcamera for.
+RED = (76, 85, 255)
+BLUE = (29, 255, 107)
+GREEN = (150, 44, 21)
+GREY = (128, 128, 128)
+
+
+def option(argv, name, default=None):
+    for i, a in enumerate(argv):
+        if a == name and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith(name + "="):
+            return a.split("=", 1)[1]
+    return default
+
+
+def plane_rows(width, height, stride, colour_at):
+    """Y, U and V planes; colour_at(x, y) -> (Y, U, V) per 2x2 block."""
+    y_rows, u_rows, v_rows = [], [], []
+    for row in range(height // 2):
+        ys, us, vs = bytearray(), bytearray(), bytearray()
+        for col in range(width // 2):
+            y, u, v = colour_at(col * 2, row * 2)
+            ys += bytes((y, y))
+            us.append(u)
+            vs.append(v)
+        ys += bytes(stride - width)
+        us += bytes(stride // 2 - width // 2)
+        vs += bytes(stride // 2 - width // 2)
+        y_rows += [bytes(ys), bytes(ys)]
+        u_rows.append(bytes(us))
+        v_rows.append(bytes(vs))
+    return b"".join(y_rows) + b"".join(u_rows) + b"".join(v_rows)
+
+
+def main(argv):
+    mode = os.environ.get("FAKE_RPICAM_MODE", "normal")
+    log = os.environ.get("FAKE_RPICAM_ARGV_LOG")
+    if log:
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(json.dumps(argv) + "\n")
+
+    if "--list-cameras" in argv:
+        if mode == "nocamera":
+            print("No cameras available!", flush=True)
+            return 0
+        print("Available cameras", flush=True)
+        print("-----------------", flush=True)
+        print("0 : imx219 [3280x2464 10-bit RGGB] (/base/soc/i2c0mux/i2c@1/imx219@10)", flush=True)
+        return 0
+
+    if mode == "hang":
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        while True:
+            time.sleep(1)
+    if mode == "noframes":
+        sys.stderr.write("ERROR: *** failed to acquire camera /base/soc/i2c0mux/i2c@1/imx219@10 ***\n")
+        sys.stderr.flush()
+        return 255
+
+    if option(argv, "--codec") != "yuv420" or option(argv, "-o") != "-" or "-n" not in argv:
+        sys.stderr.write("fake rpicam-vid: expected -n --codec yuv420 -o -\n")
+        return 2
+    width = int(option(argv, "--width", "640"))
+    height = int(option(argv, "--height", "480"))
+    fps = float(option(argv, "--framerate", "30"))
+    frames = int(option(argv, "--frames", "0"))
+    align = int(os.environ.get("FAKE_STRIDE_ALIGN", "64"))
+    stride = (width + align - 1) // align * align if align > 0 else width
+
+    live = plane_rows(width, height, stride, lambda x, y: RED if x < width // 2 else BLUE)
+    grey = plane_rows(width, height, stride, lambda x, y: GREY)
+    last = plane_rows(width, height, stride, lambda x, y: GREEN if y < height // 2 else RED)
+
+    out = sys.stdout.buffer
+    n = 0
+    while frames == 0 or n < frames:
+        if frames == 0:
+            frame = live
+        else:
+            frame = last if n == frames - 1 else grey
+        try:
+            out.write(frame)
+            out.flush()
+        except BrokenPipeError:
+            return 0
+        n += 1
+        time.sleep(1.0 / fps)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
