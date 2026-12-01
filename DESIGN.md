@@ -97,7 +97,7 @@ CANCEL, UP, DOWN); `KeyRouter` maps the keyboard onto them and adds typing.
 | Fn+F/X, F/X | UP/DOWN; F/Z/X/C plain only where nothing can be typed | the store's key guide |
 | Fn+Z/C | previous/next widget, else UP/DOWN | |
 | y / n, 1..6 | answer a question, pick a choice | |
-| F2, F3, F4, F5 | settings, sessions dashboard, widgets, camera | on the camera screen's photo Enter sends it: the port asks Hermes in a message to call `camera.capture` and answers that call with the photo (the protocol has no message for a photo from the device) |
+| F2, F3, F4, F5 | settings, sessions dashboard, widgets, camera | on the camera screen's photo Enter asks for a question (typed, or spoken with TAB held) and sends both: the message is a prefix that makes Hermes call `camera.capture`, then the question, and the port answers that call with the photo (the protocol has no message for a photo from the device). A spoken question cannot carry words along, so its turn is stopped when the transcript comes back and the question goes out again as text behind the prefix |
 | F10, F12 | screen off/on (the core's power key), next Hermes profile | |
 | Fn+U/I, Fn+A/S/D | brightness (the core's setting); mute/volume of the device, the same one the launcher sets (with a toast) | one volume for the whole device |
 | Fn+J | screenshot to ~/Pictures/Screenshots | the store's key guide |

@@ -81,7 +81,7 @@ The settings are stored in `~/.config/hermes-gadget/config.json` (`server`, `nam
 | Fn+Z / Fn+C | Previous / next widget |
 | Ctrl+N | New conversation |
 | F2 (Fn+2) | The app's menu |
-| F3 / F4 / F5 (Fn+3/4/5) | Hermes sessions / widgets / camera (TAB takes a photo, Enter sends it to Hermes) |
+| F3 / F4 / F5 (Fn+3/4/5) | Hermes sessions / widgets / camera (TAB takes a photo; Enter sends it to Hermes with a question you type or, holding TAB, speak) |
 | F10 / F12 (Fn+0 / Fn+P) | Screen off and on / next Hermes profile |
 | Fn+U / Fn+I, Fn+S / Fn+D, Fn+A | Brightness; device volume, mute (the launcher's volume: the setting in the app's settings list is the same one) |
 | Fn+J | Screenshot to `~/Pictures/Screenshots` |

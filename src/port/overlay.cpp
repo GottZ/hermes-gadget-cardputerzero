@@ -75,9 +75,11 @@ void Overlay::paint(int y0, int y1) {
 
 // --- composer ---------------------------------------------------------------
 
-void Overlay::open_composer(const std::string& title) {
+void Overlay::open_composer(const std::string& title, const std::string& placeholder, const std::string& footer) {
   mode_ = Mode::Compose;
   title_ = title;
+  placeholder_ = placeholder.empty() ? "Type a message" : placeholder;
+  footer_ = footer.empty() ? "Enter send  Esc close  Fn+F/X history" : footer;
   history_pos_ = -1;
   refresh();
 }
@@ -188,12 +190,12 @@ void Overlay::paint_compose(hg::Canvas& c) {
   for (int r = first; r < static_cast<int>(rows.size()) && r < first + rows_fit; ++r)
     c.text(kPad, top + (r - first) * line_h, rows[static_cast<size_t>(r)], kScale, kText);
   if (draft_.empty())
-    c.text(kPad + cell_w(kScale), top, "Type a message", kScale, hg::rgb565(70, 82, 96));
+    c.text(kPad + cell_w(kScale), top, placeholder_, kScale, hg::rgb565(70, 82, 96));
   // The cursor: an accent bar under the cell it stands in.
   const int cx = kPad + cur_col * cell_w(kScale), cy = top + (cur_row - first) * line_h + 7 * kScale + 2;
   c.fill_rect(cx, cy, cell_w(kScale) - kScale, kScale, kAccent);
   c.fill_rect(0, H - kFooterH, W, 1, kFaint);
-  c.text(kPad, H - kFooterH + 4, "Enter send  Esc close  Fn+F/X history", 1, kDim);
+  c.text(kPad, H - kFooterH + 4, footer_, 1, kDim);
 }
 
 // --- page -------------------------------------------------------------------

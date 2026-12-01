@@ -18,7 +18,8 @@
 //   arrows, F/Z/X/C   UP / DOWN (F/Z/X/C only where nothing can be typed)
 //   y / n, 1..6       answer a question / pick a choice
 //   Ctrl+N            new session;  Fn+H (F1) key help;  F2 settings;  F3 sessions;
-//   F4 widgets;  F5 camera (TAB takes a photo, Enter sends the photo to Hermes);  F10 screen off/on;  F12 next Hermes profile;
+//   F4 widgets;  F5 camera (TAB takes a photo; Enter on the photo asks for a question about
+//   it, typed and sent with Enter or spoken while TAB is held, and sends both to Hermes);  F10 screen off/on;  F12 next Hermes profile;
 //   Fn+U/I brightness;  Fn+A/S/D mute and volume;  Fn+Q stops playback;  Fn+J screenshot
 #pragma once
 
@@ -52,12 +53,17 @@ struct KeyHooks {
   // Fn+D (+1), Fn+S (-1), Fn+A (0, mute): the system volume; returns the notice to show.
   // Without it (no sound server: ALSA, files) the keys step the core's own volume.
   std::function<std::string(int)> volume;
-  // The camera screen shows a photo it took (camera_shot); Enter then sends it: camera_send
-  // promises the photo to Hermes' next camera.capture (false: nothing to send) and
-  // camera_prompt is the message that asks Hermes to fetch it.
+  // The camera screen shows a photo it took (camera_shot); Enter then asks for a question
+  // about it, typed or spoken, and sends both: camera_send promises the photo to Hermes' next
+  // camera.capture for that long (false: nothing to send), camera_cancel takes the promise
+  // back. The message is camera_prefix (it makes Hermes fetch the photo), a space and the
+  // question; camera_prompt is the question when the user gave none.
   std::function<bool()> camera_shot;
-  std::function<bool()> camera_send;
-  std::string camera_prompt;
+  std::function<bool(uint32_t ttl_ms)> camera_send;
+  std::function<void()> camera_cancel;
+  std::string camera_prefix, camera_prompt;
+  // Sets the line the core shows as "what the user said" while Hermes works.
+  std::function<void(const std::string&)> echo;
 };
 
 class KeyRouter {
@@ -66,10 +72,21 @@ class KeyRouter {
   void on_event(const InputEvent& ev);
   void tick();  // autorepeat
 
+  // A spoken question about a photo is on its way: the transcript Hermes sends back is wanted.
+  bool awaiting_transcript() const { return photo_voice_; }
+  // What speech-to-text heard of that question. The protocol cannot send words along with a
+  // recording, so the turn the recording began is stopped and the question goes out again as
+  // text, behind the words that make Hermes fetch the photo.
+  void on_transcript(const std::string& text);
+
   static constexpr uint32_t kEscTapMs = 500;      // the launcher shows its exit hint from here on
   static constexpr uint32_t kRepeatDelayMs = 450;
   static constexpr uint32_t kRepeatEveryMs = 70;
   static constexpr uint32_t kShotHintMs = 61000;  // past the core's 60 s on an untouched camera screen
+  static constexpr uint32_t kPhotoAskMs = 600000;  // the photo waits this long for its question
+  static constexpr uint32_t kPhotoFetchMs = 120000;  // and this long for Hermes to fetch it
+  static constexpr uint32_t kPhotoResendMs = 1500;  // from stopping the spoken turn to sending the question as text
+  static constexpr uint32_t kPhotoVoiceIdleMs = 2500;  // no recording under way and no transcript: given up
 
   // Whether typing a character opens the composer now.
   bool can_type() const;
@@ -101,6 +118,13 @@ class KeyRouter {
   uint32_t esc_down_at_ = 0;
   bool esc_down_ = false;
   bool shot_hinted_ = false;  // the "Enter sends" notice was shown for the photo on screen
+  bool photo_ask_ = false;    // the composer is open for a question about the photo
+  bool photo_voice_ = false;  // that question was spoken: its transcript is awaited
+  uint32_t photo_voice_idle_at_ = 0;  // since when nothing of that recording is under way; 0: it is
+  std::string photo_resend_;  // the transcript of that question, waiting to go out with the photo
+  uint32_t photo_resend_at_ = 0;
+  void send_photo(const std::string& question);
+  void drop_photo(const char* notice);
   MenuChild menu_child_ = MenuChild::None;
   // Autorepeat of the last repeatable key.
   uint16_t repeat_code_ = 0;

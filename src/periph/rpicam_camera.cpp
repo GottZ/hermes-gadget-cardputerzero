@@ -299,6 +299,13 @@ void RpicamCamera::discard_shot() {
   shot_ = {};
 }
 
+void RpicamCamera::cancel_send() {
+  std::lock_guard<std::mutex> lock(shot_mu_);
+  send_until_ms_ = 0;
+  shot_on_screen_ = false;
+  shot_ = {};
+}
+
 bool RpicamCamera::capture_fresh(Still& out, std::string& error) {
   std::lock_guard<std::mutex> lock(op_mu_);
   if (!executable_) {

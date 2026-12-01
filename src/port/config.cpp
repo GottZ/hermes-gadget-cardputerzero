@@ -148,6 +148,7 @@ bool load_config(const std::string& path, Config& cfg, std::string* error) {
   str(c, "vid", cfg.camera_vid);
   str(c, "mode", cfg.camera_mode);
   str(c, "still", cfg.camera_still);
+  str(c, "send_prefix", cfg.camera_send_prefix);
   str(c, "send_prompt", cfg.camera_send_prompt);
   flag(v, "power", cfg.power);
   flag(v, "headphones", cfg.headphones);

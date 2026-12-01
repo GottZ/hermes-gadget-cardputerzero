@@ -8,7 +8,7 @@ It takes about ten minutes.
 ## Install
 
 1. Copy the package to the device and install it the way the store does:
-   `sudo apt install ./hermes-gadget_0.1.2_arm64.deb` (or `sudo dpkg -i`).
+   `sudo apt install ./hermes-gadget_0.1.3_arm64.deb` (or `sudo dpkg -i`).
 2. Within a few seconds the launcher shows **Hermes Gadget** with a speech-bubble icon.
 3. Create `~/.config/hermes-gadget/config.json` from
    `/usr/share/hermes-gadget/config.example.json` and set `server` to your Hermes
@@ -25,7 +25,7 @@ It takes about ten minutes.
 | 5 | Fn+S / Fn+D, Fn+A | The device volume steps down/up by 10 % with a notice line, the launcher shows the same value afterwards; mute is silent |
 | 6 | Fn+U / Fn+I | Brightness steps visibly |
 | 7 | Settings (F2): turn on face-down sleep; lay the CardputerZero on its screen, then turn it back | It goes dark and quiet face down and comes back when turned over; ask Hermes for the compass heading (sensor `heading_deg`) while it points north: about 0 |
-| 8 | Point the back at something lit, F5 | The live view is upright, not mirrored and shows the whole field; TAB takes a picture after the countdown; Enter on the picture sends it to Hermes, which says what it shows; TAB instead takes another |
+| 8 | Point the back at something lit, F5 | The live view is upright, not mirrored and shows the whole field; TAB takes a picture after the countdown; Enter on the picture asks for a question about it: type one and press Enter (or just Enter), or hold TAB and speak; Hermes answers about the picture, in the language of the question. TAB on the picture instead takes another |
 | 9 | Ask Hermes to send an infrared code to a TV it knows (`ir.send`), and to learn a button of a remote (`ir.learn`, then press it towards the CardputerZero) | The TV reacts; Hermes reports the learned code |
 | 10 | Plug in headphones during a reply | Sound moves to the headphones |
 | 11 | Hold ESC for three seconds | The app closes and the launcher is back |

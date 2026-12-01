@@ -256,7 +256,10 @@ hg::AudioDecoder* Drivers::decoder() { return d_->opus.get(); }
 hg::Power* Drivers::power() { return d_->power.get(); }
 hg::Camera* Drivers::camera() { return d_->camera.get(); }
 bool Drivers::camera_shot_on_screen() const { return d_->camera && d_->camera->shot_on_screen(); }
-bool Drivers::camera_send_shot() { return d_->camera && d_->camera->send_shot(120000); }
+bool Drivers::camera_send_shot(uint32_t ttl_ms) { return d_->camera && d_->camera->send_shot(ttl_ms); }
+void Drivers::camera_cancel_send() {
+  if (d_->camera) d_->camera->cancel_send();
+}
 bool Drivers::has_motion() const { return d_->imu != nullptr; }
 
 std::function<void(uint8_t)> Drivers::backlight_hook() {

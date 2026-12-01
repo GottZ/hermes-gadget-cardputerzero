@@ -69,7 +69,8 @@ const char* kHelp =
     "F3 (Fn+3)\tHermes sessions\n"
     "F4 (Fn+4)\twidgets\n"
     "F5 (Fn+5)\tcamera: Tab takes a photo,\n"
-    "\tEnter sends it to Hermes\n"
+    "\tEnter sends it with a question\n"
+    "\t(type it, or hold Tab and speak)\n"
     "F10 (Fn+0)\tscreen off / on\n"
     "F12 (Fn+P)\tnext Hermes profile\n"
     "Fn+U / Fn+I\tbrightness\n"
@@ -274,6 +275,8 @@ int main(int argc, char** argv) {
     return [&sys, tag](hg::LogLevel lvl, std::string msg) { sys.log_from(lvl, tag, msg); };
   };
   hg::App* app_ptr = nullptr;  // set once the app exists; driver threads post through the loop
+  // Server messages the port itself wants after the core had them (app thread); set with the keys.
+  std::function<void(const std::string&)> server_text;
 
   // --- display --------------------------------------------------------------------
   cz::DisplayConfig dcfg;
@@ -300,7 +303,9 @@ int main(int argc, char** argv) {
     };
     cb.on_text = [&, current](uint32_t gen, std::string text) {
       loop.post([&, current, gen, text = std::move(text)] {
-        if (current(gen) && app_ptr) app_ptr->on_transport_text(text);
+        if (!current(gen) || !app_ptr) return;
+        app_ptr->on_transport_text(text);
+        if (server_text) server_text(text);
       });
     };
     cb.on_binary = [&, current](uint32_t gen, std::vector<uint8_t> data) {
@@ -520,11 +525,24 @@ int main(int argc, char** argv) {
   hooks.has_mic = [&hal] { return hal.mic != nullptr; };
   // Fn+S/D/A: the device's (the sound server's) volume, as in the launcher.
   hooks.camera_shot = [&drv] { return drv.camera_shot_on_screen(); };
-  hooks.camera_send = [&drv] { return drv.camera_send_shot(); };
+  hooks.camera_send = [&drv](uint32_t ttl_ms) { return drv.camera_send_shot(ttl_ms); };
+  hooks.camera_cancel = [&drv] { drv.camera_cancel_send(); };
+  hooks.echo = [&app](const std::string& said) {
+    // The core takes its "what the user said" line from the server's transcript message.
+    hg::json::Value m = hg::json::Value::object();
+    m.set("type", "transcript").set("text", said);
+    app.on_transport_text(m.dump());
+  };
+  hooks.camera_prefix = cfg.camera_send_prefix;
   hooks.camera_prompt = cfg.camera_send_prompt;
   hooks.volume = drv.volume_key();
   if (!hooks.volume && !hal.speaker) hooks.volume = [](int) { return std::string("No audio device"); };
   cz::KeyRouter keys(app, overlay, hooks);
+  server_text = [&keys](const std::string& text) {
+    if (!keys.awaiting_transcript() || text.find("\"transcript\"") == std::string::npos) return;
+    hg::json::Value m;
+    if (hg::json::parse(text, m) && m["type"].as_string() == "transcript") keys.on_transcript(m["text"].as_string());
+  };
   router = &keys;
   cz::EvdevReader keyboard(
       [&](const std::string&, cz::InputEvent ev) { loop.post([&keys, ev] { keys.on_event(ev); }); },

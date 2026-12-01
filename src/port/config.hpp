@@ -44,11 +44,14 @@ struct Config {
   // peripherals
   bool power = true, imu = true, headphones = true, ir = true;
   bool camera = true;
-  // What Enter on the camera screen's photo says to Hermes; the photo itself goes out as the
-  // answer to the camera.capture Hermes then calls.
-  std::string camera_send_prompt =
-      "I just took a photo with this gadget's camera. Fetch it with the gadget's camera.capture action, "
-      "look at it and tell me what you see.";
+  // Sending the camera screen's photo. The message to Hermes is camera_send_prefix, a space
+  // and the user's question (typed or spoken); camera_send_prompt is the question when none
+  // was given. The prefix has to make Hermes call camera.capture: the photo goes out as the
+  // answer to that call.
+  std::string camera_send_prefix =
+      "[The user just took a photo with this gadget's camera. Before you answer, fetch it with the "
+      "gadget's camera.capture action and look at it. Answer in the language of the user's words that follow.]";
+  std::string camera_send_prompt = "What do you see in this photo?";
   int camera_rotation = 180;
   // The IMX219 sensor mode: the 2x2-binned full field (rpicam otherwise picks the
   // 640x480 mode, a 1280x960 crop of the centre, for 320x240 and 640x480 output).

@@ -115,6 +115,7 @@ class RpicamCamera final : public hg::Camera {
   bool send_shot(uint32_t ttl_ms);     // false: no photo held
   bool send_pending() const;           // promised and not yet fetched or expired
   void discard_shot();                 // the camera screen closed: drop a photo nothing waits for
+  void cancel_send();                  // the user dropped the photo they were about to send
 
   // Template expansion (exposed for tests).
   static std::vector<std::string> expand(const std::vector<std::string>& tmpl, const std::string& prog, int w, int h,

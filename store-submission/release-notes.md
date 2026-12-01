@@ -1,3 +1,13 @@
+# Hermes Gadget 0.1.3
+
+- A photo goes to Hermes with your question: Enter on the camera screen's photo
+  opens "Ask about the photo". Type the question and press Enter, or hold TAB and
+  speak it; Enter alone asks what the photo shows. Hermes answers in the language
+  of the question. ESC drops the photo.
+- In the configuration, `camera.send_prefix` holds the words that make Hermes
+  fetch the photo, and `camera.send_prompt` is now only the question used when
+  you give none (in 0.1.2 it was the whole message).
+
 # Hermes Gadget 0.1.2
 
 - The camera screen (F5) can send its photo: after TAB has taken one, Enter sends

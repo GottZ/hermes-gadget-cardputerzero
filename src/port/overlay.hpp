@@ -34,7 +34,8 @@ class Overlay final : public hg::Display {
   // --- composer -------------------------------------------------------------
   static constexpr size_t kMaxChars = 1000;  // the protocol has no limit; a pocket keyboard does
   bool composing() const { return mode_ == Mode::Compose; }
-  void open_composer(const std::string& title);
+  // `placeholder` shows in an empty draft, `footer` names the keys; empty: the message composer's.
+  void open_composer(const std::string& title, const std::string& placeholder = {}, const std::string& footer = {});
   void insert(char c);
   void backspace();
   void erase_forward();
@@ -83,7 +84,7 @@ class Overlay final : public hg::Display {
   hg::Display& panel_;
   Mode mode_ = Mode::None;
   bool repaint_ = false;
-  std::string title_, draft_;
+  std::string title_, draft_, placeholder_, footer_;
   size_t cursor_ = 0;
   std::deque<std::string> history_;
   int history_pos_ = -1;  // -1: the draft itself
