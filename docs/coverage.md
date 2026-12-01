@@ -19,7 +19,7 @@ app implements the item and how it was checked, on 2026-11-30.
 
 | Run | Result | Evidence |
 |---|---|---|
-| Unit tests (host) | port 23, net 39 (35 without TLS), audio 47, periph 48 cases; 0 failed | `ctest` in a host build; net also under ASan/UBSan/TSan |
+| Unit tests (host) | port 52, net 39 (35 without TLS), audio 63, periph 48 cases; 0 failed (audio with `tests/audio/pulse_server.sh`: the same 63 against a PipeWire null sink) | `ctest` in a host build; net also under ASan/UBSan/TSan |
 | SDK core tests (host, unchanged core) | 738 cases, 0 failed | `hg_core_tests` at the pinned commit |
 | E2E host (`tests/e2e/e2e.py`) | 28 of 28 steps | [screenshots/host](screenshots/host) |
 | E2E arm64 under qemu | 28 of 28 steps | [screenshots/qemu](screenshots/qemu) |
@@ -50,7 +50,8 @@ app implements the item and how it was checked, on 2026-11-30.
 |---|---|---|
 | Keyboard (evdev, no grab) | D | Key events written to the device's own keyboard node (`/dev/input/event3`): typing with Shift and Sym symbols, Enter, ESC, F-keys, Ctrl+N, Fn+J, a held TAB; the launcher kept its long-ESC exit |
 | TALK = held TAB / Space | D | Listening screen while held, upload on release |
-| Short ESC = CANCEL, long ESC left to the launcher | D | The app ends with the launcher's 3 s ESC; the launcher is back afterwards |
+| Short ESC = back, long ESC left to the launcher | D | ESC injected in the core's settings (opened from the F2 menu, one row down): back in the menu on "Gadget settings", a second ESC home; the app ends with the launcher's 3 s ESC and the launcher is back afterwards |
+| Fn+S / Fn+D / Fn+A = the device's volume | D | Injected key codes 114/115/113 with the app started from the launcher: the default sink went 75 → 70 → 60 → 70 %, muted and unmuted at 70 %, the notice showed the system's value; set to 50 % from outside, the next Fn+D gave 60 %. Over the control socket: the core's `volume` setting followed every change, `set volume` 60/0/70 set 60 %, mute, 70 %, and a reload of the core's settings left an outside change alone |
 | Key feel, Fn/Sym latching | — | Needs fingers (checklist 4) |
 
 ## Protocol messages (`docs/protocol.md`)
