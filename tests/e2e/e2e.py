@@ -599,13 +599,19 @@ async def scenario(run: Run, args) -> None:
         return f"dashboard v{s.dashboard_version}"
 
     async def settings_help():
-        await run.key("F2")
+        await run.key("F2")  # the app's menu
+        await asyncio.sleep(0.3)
+        await run.shot("menu")
+        await run.key("2")  # its "Gadget settings": the core's settings
         await run.wait_screen("settings")
         await run.shot("settings")
         for _ in range(3):
             await run.key("X")
         await run.shot("settings-scrolled")
-        await run.key("F2")
+        await run.key("ESC")  # back to the menu, not down the list
+        await run.wait_screen("ready")
+        await run.key("ESC")  # the menu closes
+        await asyncio.sleep(0.3)
         await run.key("F1")
         await asyncio.sleep(0.3)
         await run.shot("help")
@@ -711,6 +717,16 @@ async def scenario(run: Run, args) -> None:
             return "host run: audio through files"
         before = len(b.utterances)
         d = shlex.quote(dev.remote_dir + "/..")
+        # The tone the device's speaker plays (paplay, through the system's sink), made here.
+        tone_wav = WORK / "tone-1000.wav"
+        with wave.open(str(tone_wav), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(48000)
+            w.writeframes(tone(48000, 1.5, freq=1000.0, volume=0.5))
+        await asyncio.to_thread(subprocess.run, ["scp", "-q", "-o", "BatchMode=yes", str(tone_wav),
+                                                 f"{dev.dest}:{dev.remote_dir}/../tone-1000.wav"],
+                                check=True, timeout=30)
         if dev.real_keys:
             await asyncio.to_thread(dev.ssh, f"(python3 {d}/inject-keys.py TAB:2800 &) ; sleep 0.6; "
                                              f"paplay {d}/tone-1000.wav; sleep 1.2", 40)

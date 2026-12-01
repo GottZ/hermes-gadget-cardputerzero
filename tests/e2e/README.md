@@ -21,5 +21,15 @@ cmake -S . -B build/lead -G Ninja && ninja -C build/lead hermes-gadget
 The app is installed from its package and started by the launcher, as a user
 would start it. The hub listens on an address the device can reach; the app is
 driven through its control socket over SSH (`hermes-gadget ctl ...`), and
-screenshots are read back from the panel's framebuffer. `tools/device-e2e.sh`
-does the whole sequence; see its header.
+screenshots are read back from the panel's framebuffer. With `--direct` the
+installed binary is started over SSH with its own configuration and state (the
+user's stay untouched), keys go through the control socket:
+
+```sh
+.venv/bin/python tests/e2e/e2e.py --target ssh:USER@DEVICE --direct /usr/bin/hermes-gadget \
+    --remote-dir /home/USER/hg-e2e/work --listen ADDR --port 18766 --out build/e2e-device-shots
+```
+
+The hub must be reachable from the device at ADDR:PORT. The acoustic steps play
+through the device's sound server, at the volume the `speaker.volume` step set
+(the device's own volume since 0.1.1).

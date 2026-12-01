@@ -149,11 +149,14 @@ async def main() -> int:
         await asyncio.sleep(0.8)
         await printscreen("approval")                           # a confirmation question
         await run.key("N")
-        await run.key("F2")
+        await run.key("F2")  # the app's menu; 2 = its "Gadget settings", the core's settings
+        await asyncio.sleep(0.3)
+        await run.key("2")
         await run.wait_screen("settings", timeout=5)
         await asyncio.sleep(0.5)
         await printscreen("settings")
-        await run.key("F2")
+        await run.key("ESC")  # back to the menu
+        await run.key("ESC")  # and home
         await asyncio.to_thread(t.inject, "LEFTSHIFT+H")
         await asyncio.to_thread(t.inject, *[e2e.KEY_OF.get(c) or ("SPACE" if c == " " else
                                            ("LEFTSHIFT+" + c if c.isupper() else c.upper()))
