@@ -18,7 +18,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 source "$ROOT/packaging/docker/image.sh"
 builder=$(cd "${1:?usage: czdev-publish.sh /path/to/AppBuilder [--meta-only]}" && pwd); shift
 [[ -f "$HOME/.czdev/credentials" ]] || { echo "no ~/.czdev/credentials: run czdev login first" >&2; exit 1; }
-deb=$(find "$ROOT/out" -maxdepth 1 -name 'hermes-gadget-cz_*_arm64.deb' -print | sort -V | tail -n1)
+deb=$(find "$ROOT/out" -maxdepth 1 -name 'hermes-gadget_*_arm64.deb' -print | sort -V | tail -n1)
 args=(publish "$@")
 [[ " $* " == *" --meta-only "* ]] || { [[ -n "$deb" ]] || { echo "no package in out/" >&2; exit 1; }; args+=(--deb "/pkg/$(basename "$deb")"); }
 cz_ensure_image

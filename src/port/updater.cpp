@@ -64,6 +64,8 @@ bool write_file_atomic(const std::string& path, const uint8_t* data, size_t len,
 
 void remove_tree(const std::string& path) {
   // Only ever called on <update dir>/slots/<version>: one file and its directory.
+  // A slot 0.1.0 stored holds the binary under the package's old name.
+  ::unlink((path + "/hermes-gadget").c_str());
   ::unlink((path + "/hermes-gadget-cz").c_str());
   ::rmdir(path.c_str());
 }
@@ -156,7 +158,7 @@ bool version_greater(const std::string& a, const std::string& b) {
 }
 
 std::string slot_binary(const std::string& dir, const std::string& version) {
-  return dir + "/slots/" + version + "/hermes-gadget-cz";
+  return dir + "/slots/" + version + "/hermes-gadget";
 }
 
 bool read_slot_state(const std::string& dir, SlotState& st) {

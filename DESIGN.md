@@ -34,7 +34,7 @@ Sources: `CardputerZero/Template`, `CardputerZero/launcher`, `CardputerZero/pack
 ```
  CardputerZero (Debian trixie, arm64)                         Hermes host
  ┌───────────────────────────────────────────────────────┐   ┌───────────────────────────┐
- │ hermes-gadget-cz (one native process, launched by     │   │ Hermes gateway            │
+ │ hermes-gadget (one native process, launched by        │   │ Hermes gateway            │
  │ APPLaunch from its .desktop entry)                     │   │  + gadget plugin (SDK)    │
  │                                                       │WS │  or the SDK devserver     │
  │  hg::App  ← the SDK's portable core, unchanged        │◄─►│                           │
@@ -74,8 +74,8 @@ Sources: `CardputerZero/Template`, `CardputerZero/launcher`, `CardputerZero/pack
    page, toasts. Without a panel (tests, emulation) the same code runs memory-only, and
    screenshots compare what the panel would show.
 5. **Store fit.** No root, no service, no autostart: the launcher starts the app; state
-   (device key, settings) lives in `~/.local/state/hermes-gadget-cz/` (0700/0600),
-   configuration in `~/.config/hermes-gadget-cz/config.json`. Updates come from the
+   (device key, settings) lives in `~/.local/state/hermes-gadget/` (0700/0600),
+   configuration in `~/.config/hermes-gadget/config.json`. Updates come from the
    store; updates pushed by Hermes (`hermes gadget update`) are opt-in (below).
 
 ## Keys (320x170 with a 46-key keyboard)
@@ -135,8 +135,16 @@ reserve a long ESC.
 
 ## Lead decisions (reversible)
 
-- Package `hermes-gadget-cz`, store title "Hermes Gadget", binary `/usr/bin/hermes-gadget-cz`.
-  The bare name `hermes-gadget` is left for the SDK's author.
+- Package `hermes-gadget`, store title "Hermes Gadget", binary `/usr/bin/hermes-gadget`
+  (from 0.1.1; the user's decision, agreed with the SDK's author). Up to 0.1.0 the
+  package was `hermes-gadget-cz`: the new one conflicts with and replaces it, so
+  installing it removes the old package in the same step, and the first start moves the
+  default directories `~/.config/hermes-gadget-cz` and `~/.local/state/hermes-gadget-cz`
+  (or under the XDG bases) to the new name when the new one does not exist yet
+  (`src/port/config.hpp`). `--config`/`--state-dir` never move anything; an update slot
+  that a 0.1.0 package started keeps using the old directories in place. The SDK's
+  Python command is also called `hermes-gadget`; on the device `/usr/bin/hermes-gadget`
+  is the app.
 - Icon: the Hermes Agent mascot ("Nous Girl", user's requirement), made from the SDK's
   `assets/mascot/nous-girl-white-1024.png` by `assets/icon/make_icon.py` from one
   configuration (`assets/icon/icon.json`): cropped to the face, on a dark tile, line art

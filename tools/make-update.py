@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Wraps a hermes-gadget-cz binary in the update envelope the Hermes plugin
+"""Wraps a hermes-gadget binary in the update envelope the Hermes plugin
 accepts (`hermes gadget update <device> --file update.bin`, or the SDK
 devserver's `update <path>`): an ESP32-style image header with the app
 description (project "hermes_gadget", the version) and an HGBOARD= tag, then
 the binary. src/port/updater.cpp builds and checks the same bytes.
 
-    tools/make-update.py build/arm64/hermes-gadget-cz 0.1.1 -o out/hermes-gadget-cz-0.1.1.update.bin
+    tools/make-update.py build/arm64/hermes-gadget 0.1.1 -o out/hermes-gadget-0.1.1.update.bin
 """
 
 import argparse

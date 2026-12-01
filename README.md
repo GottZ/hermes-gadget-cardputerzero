@@ -29,9 +29,22 @@ CardputerZero port around it (display, keyboard, audio, sensors, packaging).
 ## Install
 
 - **From the store:** open the Store on the CardputerZero and install **Hermes Gadget**.
-- **From a package:** copy `hermes-gadget-cz_<version>_arm64.deb` to the device and run
-  `sudo apt install ./hermes-gadget-cz_<version>_arm64.deb`. The launcher shows
+- **From a package:** copy `hermes-gadget_<version>_arm64.deb` to the device and run
+  `sudo apt install ./hermes-gadget_<version>_arm64.deb`. The launcher shows
   **Hermes** a few seconds later.
+
+**Upgrading from 0.1.0:** up to 0.1.0 the package was called `hermes-gadget-cz`. The
+`hermes-gadget` package replaces it: installing it (store, `apt install` or `dpkg -i`)
+removes `hermes-gadget-cz` in the same step. The settings and the pairing stay. On its
+first start the app moves `~/.config/hermes-gadget-cz` to `~/.config/hermes-gadget` and
+`~/.local/state/hermes-gadget-cz` to `~/.local/state/hermes-gadget` (or the same under
+`$XDG_CONFIG_HOME` and `$XDG_STATE_HOME`), and notes each move in its log. It moves a
+directory only when the new one does not exist yet, and never when it runs with
+`--config` or `--state-dir`.
+
+**The name `hermes-gadget`** is also the Hermes Gadget SDK's Python command (its
+simulator and developer tools, installed with `pip`). On a CardputerZero with this app,
+`/usr/bin/hermes-gadget` is the app.
 
 ## Set up on the device
 
@@ -51,7 +64,7 @@ the Hermes computer with `hermes gadget pair`.
 
 Later, **F2** opens the app's menu: the Hermes connection, the gadget's settings
 (volume, screen, talk mode, hardware checks), forgetting the pairing, and the key page.
-The settings are stored in `~/.config/hermes-gadget-cz/config.json` (`server`, `name`,
+The settings are stored in `~/.config/hermes-gadget/config.json` (`server`, `name`,
 `token`; written 0600), so they can also be set over SSH.
 
 ## Keys

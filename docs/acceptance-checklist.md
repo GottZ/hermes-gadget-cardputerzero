@@ -8,10 +8,10 @@ It takes about ten minutes.
 ## Install
 
 1. Copy the package to the device and install it the way the store does:
-   `sudo apt install ./hermes-gadget-cz_0.1.0_arm64.deb` (or `sudo dpkg -i`).
+   `sudo apt install ./hermes-gadget_0.1.1_arm64.deb` (or `sudo dpkg -i`).
 2. Within a few seconds the launcher shows **Hermes Gadget** with a speech-bubble icon.
-3. Create `~/.config/hermes-gadget-cz/config.json` from
-   `/usr/share/hermes-gadget-cz/config.example.json` and set `server` to your Hermes
+3. Create `~/.config/hermes-gadget/config.json` from
+   `/usr/share/hermes-gadget/config.example.json` and set `server` to your Hermes
    gadget plugin (`hermes gadget info` on the Hermes computer prints it).
 
 ## At the device

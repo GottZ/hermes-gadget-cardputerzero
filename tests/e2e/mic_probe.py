@@ -5,7 +5,7 @@ device's keyboard node); the recording the app uploads to the hub is measured
 speech recogniser.
 
     python tests/e2e/mic_probe.py --target ssh:USER@DEVICE --listen ADDR --port 18765 \\
-        --remote-sock /home/USER/.local/state/hermes-gadget-cz/control.sock \\
+        --remote-sock /home/USER/.local/state/hermes-gadget/control.sock \\
         --remote-dir /home/USER/hgcz-test --speech build/tts/question.wav --label before
 """
 

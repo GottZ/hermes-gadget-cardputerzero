@@ -3,7 +3,7 @@ Files: third_party/hermes-gadget-sdk/firmware/core/src/font_cjk_data.cpp
 Copyright: 2022 TakWolf
 License: OFL-1.1 and Cubic-11
  The full license texts are installed in
- /usr/share/doc/hermes-gadget-cz/sdk/LICENSES/: Fusion-Pixel-OFL.txt,
+ /usr/share/doc/hermes-gadget/sdk/LICENSES/: Fusion-Pixel-OFL.txt,
  Ark-Pixel-OFL.txt, Cubic-11-License.txt and Galmuri-OFL.txt.
 Comment: 12x12 CJK glyphs generated from Fusion Pixel Font 12px monospaced,
  release 2026.10.25 (zh_tw and zh_hans), which merges Ark Pixel Font

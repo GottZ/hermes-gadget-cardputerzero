@@ -12,14 +12,14 @@ as a PNG.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e "third_party/hermes-gadget-sdk[dev,images]"
-cmake -S . -B build/lead -G Ninja && ninja -C build/lead hermes-gadget-cz
-.venv/bin/python tests/e2e/e2e.py --binary build/lead/hermes-gadget-cz --out docs/screenshots/host
+cmake -S . -B build/lead -G Ninja && ninja -C build/lead hermes-gadget
+.venv/bin/python tests/e2e/e2e.py --binary build/lead/hermes-gadget --out docs/screenshots/host
 ```
 
 ## On a CardputerZero
 
 The app is installed from its package and started by the launcher, as a user
 would start it. The hub listens on an address the device can reach; the app is
-driven through its control socket over SSH (`hermes-gadget-cz ctl ...`), and
+driven through its control socket over SSH (`hermes-gadget ctl ...`), and
 screenshots are read back from the panel's framebuffer. `tools/device-e2e.sh`
 does the whole sequence; see its header.

@@ -22,7 +22,7 @@
     "screenshots/screenshot-4.png",
     "screenshots/screenshot-5.png"
   ],
-  "icon": "hermes-gadget-cz_icon.png",
+  "icon": "hermes-gadget_icon.png",
   "license": "MIT",
   "source_repo": "https://github.com/GottZ/hermes-gadget-cardputerzero",
   "permissions": {

@@ -1,10 +1,12 @@
-Package: hermes-gadget-cz
+Package: hermes-gadget
 Version: @VERSION@
 Architecture: arm64
 Maintainer: Jan-Stefan Janetzky <git@gottz.de>
 Installed-Size: @INSTALLED_SIZE@
 Depends: @DEPENDS@
 Recommends: rpicam-apps-lite
+Conflicts: hermes-gadget-cz
+Replaces: hermes-gadget-cz
 Section: utils
 Priority: optional
 Description: Voice companion for your own Hermes Agent on the CardputerZero

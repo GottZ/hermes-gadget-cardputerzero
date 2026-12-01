@@ -1,8 +1,8 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: hermes-gadget-cz
+Upstream-Name: hermes-gadget
 Comment:
  Hermes Gadget for the M5Stack CardputerZero: a native Linux port of the
- Hermes Gadget SDK's portable device core. The binary /usr/bin/hermes-gadget-cz
+ Hermes Gadget SDK's portable device core. The binary /usr/bin/hermes-gadget
  links the SDK core statically; the system libraries it uses (glibc,
  libstdc++, PulseAudio, ALSA, Opus, OpenSSL, zlib) come from their own Debian
  packages and are not part of this package.
@@ -28,7 +28,7 @@ Comment: The SDK's portable device core (firmware/core), compiled into the
  binary unchanged. Source: https://github.com/Adolanium/hermes-gadget-sdk,
  revision @SDK_REVISION@. The SDK's LICENSE, NOTICE, THIRD_PARTY_NOTICES.md
  and the license texts that concern the core are installed in
- /usr/share/doc/hermes-gadget-cz/sdk/.
+ /usr/share/doc/hermes-gadget/sdk/.
 
 Files: third_party/hermes-gadget-sdk/firmware/core/third_party/qrcode/*
 Copyright: 2017 Richard Moore
@@ -41,7 +41,7 @@ Comment: QR code encoder vendored from https://github.com/ricmoo/QRCode
  see the SDK's NOTICE. Upstream license: sdk/LICENSES/QRCode-MIT.txt.
 
 Files: third_party/hermes-gadget-sdk/firmware/core/src/mascot_data.cpp
- usr/share/APPLaunch/share/images/hermes-gadget-cz.png
+ usr/share/APPLaunch/share/images/hermes-gadget.png
 Copyright: 2025 Nous Research
 License: Expat
 Comment: The face bitmaps in the core and the app icon are made from the

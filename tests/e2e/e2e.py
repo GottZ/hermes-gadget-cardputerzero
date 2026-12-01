@@ -6,7 +6,7 @@ record what the device sends and to offer two Hermes profiles and a face. The
 app is driven through its control socket, the way the devserver console and
 the simulator scripts drive a device; every visible state is saved as a PNG.
 
-    python tests/e2e/e2e.py --binary build/lead/hermes-gadget-cz --out docs/screenshots/host
+    python tests/e2e/e2e.py --binary build/lead/hermes-gadget --out docs/screenshots/host
 
 `--target ssh:<user@host>` runs the app on a CardputerZero instead (see
 tests/e2e/README.md); the hub then listens on --listen.
@@ -230,12 +230,12 @@ class LocalTarget:
 class SshTarget:
     """The app on a CardputerZero over SSH: started by the launcher there (the
     start command injects the keys a user would press), driven through
-    `hermes-gadget-cz ctl`, screenshots read from the panel and copied back."""
+    `hermes-gadget ctl`, screenshots read from the panel and copied back."""
 
     panel = True
 
     def __init__(self, dest: str, sock: str, remote_dir: str, start_cmd: str = "", stop_cmd: str = "",
-                 binary: str = "/usr/bin/hermes-gadget-cz", real_keys: bool = True):
+                 binary: str = "/usr/bin/hermes-gadget", real_keys: bool = True):
         self.dest, self.sock, self.remote_dir, self.binary = dest, sock, remote_dir, binary
         self.start_cmd, self.stop_cmd = start_cmd, stop_cmd
         # False: the app runs beside the launcher (started over SSH), so keys go through its
@@ -281,7 +281,7 @@ class SshTarget:
             self.inject("ENTER")
             for _ in range(16):
                 time.sleep(0.5)
-                if self.ssh("pidof hermes-gadget-cz >/dev/null && echo up") == "up":
+                if self.ssh("pidof hermes-gadget >/dev/null && echo up") == "up":
                     return
             # Something else started: leave it the way a user would, and look again.
             self.inject("ESC:3600")
@@ -316,7 +316,7 @@ class SshTarget:
                        timeout=60)
 
     def rss_kb(self) -> int:
-        out = self.ssh("pid=$(pidof -s hermes-gadget-cz); grep VmRSS /proc/$pid/status")
+        out = self.ssh("pid=$(pidof -s hermes-gadget); grep VmRSS /proc/$pid/status")
         return int(out.split()[1]) if out else 0
 
     def stop(self):
@@ -879,7 +879,7 @@ def make_face_home(path: Path):
 
 async def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--binary", default=str(ROOT / "build/lead/hermes-gadget-cz"))
+    ap.add_argument("--binary", default=str(ROOT / "build/lead/hermes-gadget"))
     ap.add_argument("--out", default=str(ROOT / "docs/screenshots/host"))
     ap.add_argument("--work", default=str(ROOT / "build/e2e"))
     ap.add_argument("--target", default="local")

@@ -7,7 +7,7 @@ the room). Each picture is the PNG the app writes on Fn+J; it is compared with
 the panel's own memory read back right after, so it is what the panel showed.
 
     python tests/e2e/store_shots.py --target ssh:USER@DEVICE --listen ADDR --port 18765 \\
-        --remote-sock /home/USER/.local/state/hermes-gadget-cz/control.sock \\
+        --remote-sock /home/USER/.local/state/hermes-gadget/control.sock \\
         --shot-dir /home/USER/hgcz-test/screenshots --out store-submission/screenshots
 """
 

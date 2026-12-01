@@ -3,7 +3,7 @@
 # pinned as a git submodule). The core is used unchanged; everything under
 # src/ is the CardputerZero port (HAL drivers, input, packaging glue).
 cmake_minimum_required(VERSION 3.16)
-project(hermes_gadget_cardputerzero VERSION 0.1.0 LANGUAGES C CXX)
+project(hermes_gadget_cardputerzero VERSION 0.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,12 +40,12 @@ add_subdirectory(src/audio)
 add_subdirectory(src/periph)
 add_subdirectory(src/port)
 
-add_executable(hermes-gadget-cz src/main.cpp src/drivers.cpp src/setup_probe.cpp)
-target_include_directories(hermes-gadget-cz PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(hermes-gadget-cz PRIVATE cz_port cz_net cz_audio cz_periph hg_core Threads::Threads)
-target_compile_options(hermes-gadget-cz PRIVATE -Wall -Wextra)
-target_compile_definitions(hermes-gadget-cz PRIVATE CZ_VERSION="${CZ_VERSION}" CZ_BOARD="${CZ_BOARD}")
-install(TARGETS hermes-gadget-cz RUNTIME DESTINATION bin)
+add_executable(hermes-gadget src/main.cpp src/drivers.cpp src/setup_probe.cpp)
+target_include_directories(hermes-gadget PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(hermes-gadget PRIVATE cz_port cz_net cz_audio cz_periph hg_core Threads::Threads)
+target_compile_options(hermes-gadget PRIVATE -Wall -Wextra)
+target_compile_definitions(hermes-gadget PRIVATE CZ_VERSION="${CZ_VERSION}" CZ_BOARD="${CZ_BOARD}")
+install(TARGETS hermes-gadget RUNTIME DESTINATION bin)
 
 if(CZ_BUILD_TESTS)
   enable_testing()

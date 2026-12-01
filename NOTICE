@@ -12,10 +12,10 @@ third_party/hermes-gadget-sdk (git submodule) is the Hermes Gadget SDK,
 https://github.com/Adolanium/hermes-gadget-sdk, MIT License, Copyright (c) 2026
 Hermes Gadget SDK contributors. Its portable device core is compiled into the app
 unchanged. See its LICENSE, NOTICE and THIRD_PARTY_NOTICES.md; the package
-installs them in /usr/share/doc/hermes-gadget-cz/sdk/.
+installs them in /usr/share/doc/hermes-gadget/sdk/.
 
-The app icon (assets/icon/hermes-gadget-cz_100.png,
-store-submission/hermes-gadget-cz_icon.png) and the face the device core draws are
+The app icon (assets/icon/hermes-gadget_100.png,
+store-submission/hermes-gadget_icon.png) and the face the device core draws are
 made from the Hermes Agent mascot artwork as the SDK ships it
 (assets/mascot/nous-girl-white-1024.png), which is based on artwork from the
 Hermes Agent repository, https://github.com/NousResearch/hermes-agent, released

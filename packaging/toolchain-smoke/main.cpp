@@ -18,7 +18,7 @@
 
 int main(int argc, char** argv) {
   const bool version_only = argc > 1 && std::strcmp(argv[1], "--version") == 0;
-  std::printf("hermes-gadget-cz toolchain-smoke (protocol v%d)\n", hg::proto::kVersion);
+  std::printf("hermes-gadget toolchain-smoke (protocol v%d)\n", hg::proto::kVersion);
   if (version_only) return 0;
 
   const hg::qr::Code code = hg::qr::encode(hg::qr::payload("smoke", "test"));

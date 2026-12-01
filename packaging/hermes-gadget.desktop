@@ -2,6 +2,6 @@
 Type=Application
 Name=Hermes
 Comment=Talk to your own Hermes Agent
-Exec=/usr/bin/hermes-gadget-cz
-Icon=share/images/hermes-gadget-cz.png
+Exec=/usr/bin/hermes-gadget
+Icon=share/images/hermes-gadget.png
 Terminal=false

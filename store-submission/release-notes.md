@@ -1,3 +1,12 @@
+# Hermes Gadget 0.1.1
+
+- The package is now called `hermes-gadget` (up to 0.1.0 `hermes-gadget-cz`), the
+  binary `/usr/bin/hermes-gadget`. Installing it replaces `hermes-gadget-cz` in the
+  same step; the launcher entry is still **Hermes**.
+- The settings and the pairing carry over: on its first start the app moves
+  `~/.config/hermes-gadget-cz` to `~/.config/hermes-gadget` and
+  `~/.local/state/hermes-gadget-cz` to `~/.local/state/hermes-gadget`.
+
 # Hermes Gadget 0.1.0
 
 First release for the M5Stack CardputerZero.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Cross-builds hermes-gadget-cz for the CardputerZero (Debian 13 trixie arm64)
-# in a trixie container and packages out/hermes-gadget-cz_<version>_arm64.deb.
+# Cross-builds hermes-gadget for the CardputerZero (Debian 13 trixie arm64)
+# in a trixie container and packages out/hermes-gadget_<version>_arm64.deb.
 #
 #   tools/build-arm64.sh                 app: build/arm64 (tests off) + out/*.deb
 #   tools/build-arm64.sh --smoke         toolchain smoke test instead of the app:

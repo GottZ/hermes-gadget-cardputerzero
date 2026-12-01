@@ -27,8 +27,8 @@ pkg_check_modules(CZ_SSL REQUIRED IMPORTED_TARGET openssl)
 pkg_check_modules(CZ_ZLIB REQUIRED IMPORTED_TARGET zlib)
 
 # Same name as the app's binary so the packaging pipeline runs unchanged.
-add_executable(hermes-gadget-cz main.cpp)
-target_link_libraries(hermes-gadget-cz PRIVATE hg_core
+add_executable(hermes-gadget main.cpp)
+target_link_libraries(hermes-gadget PRIVATE hg_core
   PkgConfig::CZ_PULSE PkgConfig::CZ_ALSA PkgConfig::CZ_OPUS PkgConfig::CZ_SSL PkgConfig::CZ_ZLIB
   Threads::Threads)
-install(TARGETS hermes-gadget-cz RUNTIME DESTINATION bin)
+install(TARGETS hermes-gadget RUNTIME DESTINATION bin)

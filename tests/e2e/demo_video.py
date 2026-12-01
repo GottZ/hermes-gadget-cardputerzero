@@ -36,8 +36,13 @@ from hermes_gadget_plugin.hub import DeviceHub  # noqa: E402
 from hermes_gadget_plugin.store import DeviceStore  # noqa: E402
 
 FRAME = 320 * 170 * 2
-CONFIG = "~/.config/hermes-gadget-cz/config.json"
-STATE = "~/.local/state/hermes-gadget-cz"
+CONFIG = "~/.config/hermes-gadget/config.json"
+STATE = "~/.local/state/hermes-gadget"
+# 0.1.0 kept its directories under the package's old name; the app takes them
+# over when the new ones are missing, so they go aside with the others.
+LEGACY = ("~/.config/hermes-gadget-cz", "~/.local/state/hermes-gadget-cz")
+LEGACY_ASIDE = "".join(f"test -d {d} && mv {d} {d}.aside; " for d in LEGACY)
+LEGACY_BACK = "".join(f"test -d {d}.aside && mv {d}.aside {d}; " for d in LEGACY)
 
 
 class Grabber:
@@ -133,12 +138,12 @@ async def main() -> int:
     hub = DeviceHub(DeviceStore(work / "hub"), brain, host=a.listen, port=a.port, path="/gadget")
     brain.hub = hub
     home = subprocess.run(["ssh", "-o", "BatchMode=yes", dest, "echo $HOME"], capture_output=True, text=True).stdout.strip()
-    t = e2e.SshTarget(dest, f"{home}/.local/state/hermes-gadget-cz/control.sock", a.remote_dir + "/shots",
+    t = e2e.SshTarget(dest, f"{home}/.local/state/hermes-gadget/control.sock", a.remote_dir + "/shots",
                       start_cmd="launcher", stop_cmd="")
     run = e2e.Run(t, hub, brain, work)
     subprocess.run(["scp", "-q", "-o", "BatchMode=yes", a.question, f"{dest}:{a.remote_dir}/question.wav"], check=True)
-    t.ssh(f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
-          f"test -f {CONFIG} && mv {CONFIG} {CONFIG}.aside; test -d {STATE} && mv {STATE} {STATE}.aside; true")
+    t.ssh(f"pidof hermes-gadget >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
+          f"test -f {CONFIG} && mv {CONFIG} {CONFIG}.aside; test -d {STATE} && mv {STATE} {STATE}.aside; {LEGACY_ASIDE}true")
     marks: dict[str, float] = {}
     await hub.start()
     rec = subprocess.Popen(["ssh", "-o", "BatchMode=yes", dest,
@@ -202,9 +207,9 @@ async def main() -> int:
         grab.end()
         t.ssh("pkill -INT -x parecord; sleep 0.5")  # parecord closes the file properly on SIGINT
         await hub.stop()
-        t.ssh(f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
+        t.ssh(f"pidof hermes-gadget >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
               f"rm -rf {CONFIG} {STATE}; test -f {CONFIG}.aside && mv {CONFIG}.aside {CONFIG}; "
-              f"test -d {STATE}.aside && mv {STATE}.aside {STATE}; true")
+              f"test -d {STATE}.aside && mv {STATE}.aside {STATE}; {LEGACY_BACK}true")
     rec.wait()
     subprocess.run(["scp", "-q", "-o", "BatchMode=yes", f"{dest}:{a.remote_dir}/video-audio.wav",
                     str(work / "audio.wav")], check=True)

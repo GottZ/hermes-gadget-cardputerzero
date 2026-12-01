@@ -1,9 +1,9 @@
 // Hermes Gadget for the M5Stack CardputerZero: wires the CardputerZero drivers
 // to the Hermes Gadget SDK's portable core (hg::App) and runs the app loop.
 //
-//   hermes-gadget-cz [--config FILE] [--state-dir DIR] [--server URL] [--headless]
-//   hermes-gadget-cz ctl [--socket PATH] <command ...>     talk to a running app
-//   hermes-gadget-cz --version
+//   hermes-gadget [--config FILE] [--state-dir DIR] [--server URL] [--headless]
+//   hermes-gadget ctl [--socket PATH] <command ...>     talk to a running app
+//   hermes-gadget --version
 #include <fcntl.h>
 #include <linux/input-event-codes.h>
 #include <signal.h>
@@ -153,7 +153,7 @@ int ctl_main(int argc, char** argv) {
     line += a;
   }
   if (line.empty()) {
-    std::fprintf(stderr, "usage: hermes-gadget-cz ctl [--socket PATH] <command>   (try: ctl help)\n");
+    std::fprintf(stderr, "usage: hermes-gadget ctl [--socket PATH] <command>   (try: ctl help)\n");
     return 2;
   }
   const std::string reply = cz::control_request(sock, line, 30000);
@@ -171,7 +171,7 @@ int main(int argc, char** argv) {
   if (argc >= 2 && std::strcmp(argv[1], "ctl") == 0) return ctl_main(argc, argv);
 
   cz::Config cfg;
-  std::string config_path = cz::default_config_path();
+  std::string config_path;  // --config; empty: the default
   bool from_slot = false, slot_pending = false, headless = false;
   std::string server_override, state_override, launch_path = argv[0];
   for (int i = 1; i < argc; ++i) {
@@ -180,11 +180,11 @@ int main(int argc, char** argv) {
       if (i + 1 < argc) out = argv[++i];
     };
     if (a == "--version") {
-      std::printf("hermes-gadget-cz %s (board %s)\n", CZ_VERSION, CZ_BOARD);
+      std::printf("hermes-gadget %s (board %s)\n", CZ_VERSION, CZ_BOARD);
       return 0;
     } else if (a == "--help" || a == "-h") {
-      std::printf("usage: hermes-gadget-cz [--config FILE] [--state-dir DIR] [--server URL] [--headless]\n"
-                  "       hermes-gadget-cz ctl [--socket PATH] <command>\n");
+      std::printf("usage: hermes-gadget [--config FILE] [--state-dir DIR] [--server URL] [--headless]\n"
+                  "       hermes-gadget ctl [--socket PATH] <command>\n");
       return 0;
     } else if (a == "--config") {
       next(config_path);
@@ -202,6 +202,10 @@ int main(int argc, char** argv) {
       next(launch_path);
     }
   }
+  // The first start of 0.1.1 takes over the default directories 0.1.0 used
+  // under the package's old name (src/port/config.hpp); the lines go to the log below.
+  std::vector<std::string> moved;
+  config_path = cz::resolve_config_path(config_path, !from_slot, moved);
   std::string err;
   if (!cz::load_config(config_path, cfg, &err)) {
     std::fprintf(stderr, "config: %s\n", err.c_str());
@@ -209,7 +213,7 @@ int main(int argc, char** argv) {
   }
   if (!server_override.empty()) cfg.server = server_override;
   if (!state_override.empty()) cfg.state_dir = state_override;
-  if (cfg.state_dir.empty()) cfg.state_dir = cz::default_state_dir();
+  cfg.state_dir = cz::resolve_state_dir(cfg.state_dir, !from_slot, moved);
   if (headless) cfg.display_device.clear();
   if (cfg.update_dir.empty()) cfg.update_dir = cfg.state_dir + "/updates";
   const bool updates = cfg.updates == "hermes";
@@ -222,6 +226,7 @@ int main(int argc, char** argv) {
     const cz::BootChoice boot = cz::choose_boot(cfg.update_dir, CZ_VERSION);
     if (!boot.note.empty()) std::fprintf(stderr, "update: %s\n", boot.note.c_str());
     if (!boot.exec_path.empty()) {
+      for (const auto& m : moved) std::fprintf(stderr, "main: %s\n", m.c_str());
       std::vector<std::string> args = {boot.exec_path};
       for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
       args.emplace_back("--from-slot");
@@ -238,6 +243,7 @@ int main(int argc, char** argv) {
 
   cz::LinuxSystem sys;
   if (cfg.log_level == "debug") sys.set_min_level(hg::LogLevel::Debug);
+  for (const auto& m : moved) sys.log_from(hg::LogLevel::Info, "main", m);
   if (!cz::make_private_dir(cfg.state_dir)) {
     std::fprintf(stderr, "cannot create %s\n", cfg.state_dir.c_str());
     return 2;
@@ -245,7 +251,7 @@ int main(int argc, char** argv) {
   // One app per state directory (the device identity must never run twice).
   const int lock_fd = ::open((cfg.state_dir + "/lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
   if (lock_fd < 0 || flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
-    std::fprintf(stderr, "another hermes-gadget-cz runs with %s\n", cfg.state_dir.c_str());
+    std::fprintf(stderr, "another hermes-gadget runs with %s\n", cfg.state_dir.c_str());
     return 3;
   }
   cz::FileStorage storage(cfg.state_dir);
@@ -383,7 +389,7 @@ int main(int argc, char** argv) {
   app.recent_log = [&sys] { return sys.recent_log(); };
   app.on_diag = [&](hg::json::Value& report) {
     hg::json::Value port = hg::json::Value::object();
-    port.set("app", "hermes-gadget-cz").set("version", CZ_VERSION).set("rss_kb", rss_kb());
+    port.set("app", "hermes-gadget").set("version", CZ_VERSION).set("rss_kb", rss_kb());
     port.set("mem_available_mb", mem_available_mb());
     port.set("panel", panel.has_panel() ? panel.device_path() : std::string("none"));
     port.set("audio", cfg.audio_backend).set("queue_dropped", static_cast<double>(loop.dropped()));
@@ -640,7 +646,7 @@ int main(int argc, char** argv) {
     }
   };
 
-  sys.log_from(hg::LogLevel::Info, "main", std::string("hermes-gadget-cz ") + CZ_VERSION + " on " + CZ_BOARD +
+  sys.log_from(hg::LogLevel::Info, "main", std::string("hermes-gadget ") + CZ_VERSION + " on " + CZ_BOARD +
                                                (from_slot ? " (update slot)" : ""));
   // --- the loop -------------------------------------------------------------------------
   while (!g_quit) {

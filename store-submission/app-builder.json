@@ -1,8 +1,8 @@
 {
   "app_name": "Hermes Gadget",
-  "package_name": "hermes-gadget-cz",
-  "version": "0.1.0",
-  "bin_name": "hermes-gadget-cz",
+  "package_name": "hermes-gadget",
+  "version": "0.1.1",
+  "bin_name": "hermes-gadget",
   "description": "Voice companion for your own Hermes Agent on the CardputerZero",
   "store": {
     "summary": "Talk to your own Hermes Agent: push to talk, hear and read the reply",
@@ -27,7 +27,7 @@
       "screenshots/screenshot-4.png",
       "screenshots/screenshot-5.png"
     ],
-    "icon": "hermes-gadget-cz_icon.png",
+    "icon": "hermes-gadget_icon.png",
     "license": "MIT",
     "source_repo": "https://github.com/GottZ/hermes-gadget-cardputerzero",
     "author": {

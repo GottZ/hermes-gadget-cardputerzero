@@ -1,6 +1,7 @@
 #include "config.hpp"
 
 #include <pwd.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -23,14 +24,69 @@ std::string home_dir() {
   return "/tmp";
 }
 
-std::string default_config_path() {
-  if (const char* x = std::getenv("XDG_CONFIG_HOME"); x && *x) return std::string(x) + "/hermes-gadget-cz/config.json";
-  return home_dir() + "/.config/hermes-gadget-cz/config.json";
+std::string config_base() {
+  if (const char* x = std::getenv("XDG_CONFIG_HOME"); x && *x) return x;
+  return home_dir() + "/.config";
 }
 
-std::string default_state_dir() {
-  if (const char* x = std::getenv("XDG_STATE_HOME"); x && *x) return std::string(x) + "/hermes-gadget-cz";
-  return home_dir() + "/.local/state/hermes-gadget-cz";
+std::string state_base() {
+  if (const char* x = std::getenv("XDG_STATE_HOME"); x && *x) return x;
+  return home_dir() + "/.local/state";
+}
+
+std::string default_config_path() { return config_base() + "/" + kAppDirName + "/config.json"; }
+
+std::string default_state_dir() { return state_base() + "/" + kAppDirName; }
+
+namespace {
+
+bool path_exists(const std::string& p) {
+  struct stat st{};
+  return ::lstat(p.c_str(), &st) == 0;
+}
+
+// True while an app holds the lock in 0.1.0's default state directory, the
+// way main.cpp holds it: 0.1.0 still runs (an upgrade under a running app).
+bool legacy_app_running() {
+  const std::string lock = state_base() + "/" + kLegacyAppDirName + "/lock";
+  const int fd = ::open(lock.c_str(), O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return false;
+  const bool held = ::flock(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+  ::close(fd);  // also gives up the lock if it was free
+  return held;
+}
+
+// The app's directory under `base`, taking over the one 0.1.0 left there
+// (see resolve_config_path).
+std::string take_over_legacy_dir(const std::string& base, bool move, std::vector<std::string>& notes) {
+  const std::string dir = base + "/" + kAppDirName, legacy = base + "/" + kLegacyAppDirName;
+  if (path_exists(dir) || !path_exists(legacy)) return dir;
+  if (!move) return legacy;
+  // Moving it under a running 0.1.0 would split the device's state; staying on
+  // the old directory lets the state lock refuse this start instead.
+  if (legacy_app_running()) {
+    notes.push_back(legacy + " stays for now: the app 0.1.0 still runs with it");
+    return legacy;
+  }
+  // rename(2) keeps the directory itself: its contents, modes and owner.
+  if (::rename(legacy.c_str(), dir.c_str()) == 0) {
+    notes.push_back("moved " + legacy + " to " + dir + " (the app's directory up to 0.1.0)");
+  } else {
+    notes.push_back("cannot move " + legacy + " to " + dir + ": " + std::strerror(errno) + "; starting with " + dir);
+  }
+  return dir;
+}
+
+}  // namespace
+
+std::string resolve_config_path(const std::string& given, bool move, std::vector<std::string>& notes) {
+  if (!given.empty()) return given;
+  return take_over_legacy_dir(config_base(), move, notes) + "/config.json";
+}
+
+std::string resolve_state_dir(const std::string& given, bool move, std::vector<std::string>& notes) {
+  if (!given.empty()) return given;
+  return take_over_legacy_dir(state_base(), move, notes);
 }
 
 bool load_config(const std::string& path, Config& cfg, std::string* error) {

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Runs the arm64 hermes-gadget-cz under qemu-aarch64 in the cross image, with
+# Runs the arm64 hermes-gadget under qemu-aarch64 in the cross image, with
 # the device's library versions (Debian trixie arm64 multiarch). No binfmt
 # registration on the host: qemu-aarch64 is called explicitly, and the arm64
 # loader and libraries are found under the container's / (-L /).
 #
 #   tools/run-arm64.sh [options] [--] [app arguments ...]
 #     --from-deb      run the binary as packaged in out/*.deb (stripped) instead
-#                     of the build tree's build/arm64/hermes-gadget-cz
+#                     of the build tree's build/arm64/hermes-gadget
 #     --smoke         run the toolchain smoke binary (build/arm64-smoke)
 #     --host-net      share the host's network namespace (see below)
 #     -e VAR=value    pass an environment variable to the app (repeatable)
@@ -45,19 +45,19 @@ cz_ensure_image
 mounts=() inner=
 case "$source_kind" in
   build)
-    [[ -x "$ROOT/build/arm64/hermes-gadget-cz" ]] || { echo "build first: tools/build-arm64.sh" >&2; exit 1; }
-    mounts=(-v "$ROOT/build/arm64:/app:ro"); inner='exec qemu-aarch64 -L / /app/hermes-gadget-cz "$@"' ;;
+    [[ -x "$ROOT/build/arm64/hermes-gadget" ]] || { echo "build first: tools/build-arm64.sh" >&2; exit 1; }
+    mounts=(-v "$ROOT/build/arm64:/app:ro"); inner='exec qemu-aarch64 -L / /app/hermes-gadget "$@"' ;;
   smoke)
-    [[ -x "$ROOT/build/arm64-smoke/hermes-gadget-cz" ]] || { echo "build first: tools/build-arm64.sh --smoke" >&2; exit 1; }
-    mounts=(-v "$ROOT/build/arm64-smoke:/app:ro"); inner='exec qemu-aarch64 -L / /app/hermes-gadget-cz "$@"' ;;
+    [[ -x "$ROOT/build/arm64-smoke/hermes-gadget" ]] || { echo "build first: tools/build-arm64.sh --smoke" >&2; exit 1; }
+    mounts=(-v "$ROOT/build/arm64-smoke:/app:ro"); inner='exec qemu-aarch64 -L / /app/hermes-gadget "$@"' ;;
   deb)
-    deb=$(find "$ROOT/out" -maxdepth 1 -name 'hermes-gadget-cz_*_arm64.deb' -print | sort -V | tail -n1)
-    [[ -n "$deb" ]] || { echo "no out/hermes-gadget-cz_*_arm64.deb; run tools/build-arm64.sh" >&2; exit 1; }
+    deb=$(find "$ROOT/out" -maxdepth 1 -name 'hermes-gadget_*_arm64.deb' -print | sort -V | tail -n1)
+    [[ -n "$deb" ]] || { echo "no out/hermes-gadget_*_arm64.deb; run tools/build-arm64.sh" >&2; exit 1; }
     echo "running from $(basename "$deb")" >&2
     mounts=(-v "$deb:/app/package.deb:ro")
-    inner='d=$(mktemp -d) && dpkg-deb -x /app/package.deb "$d" && exec qemu-aarch64 -L / "$d/usr/bin/hermes-gadget-cz" "$@"' ;;
+    inner='d=$(mktemp -d) && dpkg-deb -x /app/package.deb "$d" && exec qemu-aarch64 -L / "$d/usr/bin/hermes-gadget" "$@"' ;;
 esac
 
 tty=(); [[ -t 0 && -t 1 ]] && tty=(-it)
 exec docker run "${cz_docker_run_flags[@]}" "${tty[@]}" "${net[@]}" "${mounts[@]}" "${envs[@]}" \
-  "$CZ_IMAGE" bash -c "$inner" hermes-gadget-cz "$@"
+  "$CZ_IMAGE" bash -c "$inner" hermes-gadget "$@"

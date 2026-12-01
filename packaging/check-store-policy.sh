@@ -3,9 +3,9 @@
 # store-submission/ locally, before anything is uploaded, and writes the
 # result to a log file.
 #
-#   packaging/check-store-policy.sh [path/to/hermes-gadget-cz_<ver>_arm64.deb]
+#   packaging/check-store-policy.sh [path/to/hermes-gadget_<ver>_arm64.deb]
 #
-# Default .deb: the newest out/hermes-gadget-cz_*_arm64.deb. Log:
+# Default .deb: the newest out/hermes-gadget_*_arm64.deb. Log:
 # .logs/store-policy-check.log (override with CZ_POLICY_LOG). Exit status 0 only
 # when nothing would be rejected.
 #
@@ -46,7 +46,7 @@ VALIDATE_PR_REVIEWED=59b87742f7fe0707b585bc5a380336cfc80717eeb013c316debc2c9120e
 
 deb=${1:-}
 if [[ -z "$deb" ]]; then
-  deb=$(find "$ROOT/out" -maxdepth 1 -name 'hermes-gadget-cz_*_arm64.deb' -print 2>/dev/null | sort -V | tail -n1)
+  deb=$(find "$ROOT/out" -maxdepth 1 -name 'hermes-gadget_*_arm64.deb' -print 2>/dev/null | sort -V | tail -n1)
 fi
 [[ -n "$deb" && -f "$deb" ]] || { echo "no .deb given and none in out/; run tools/build-arm64.sh" >&2; exit 2; }
 deb=$(cd "$(dirname "$deb")" && pwd)/$(basename "$deb")

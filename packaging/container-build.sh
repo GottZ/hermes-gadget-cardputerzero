@@ -19,7 +19,7 @@ umask 022
 
 mode=${1:?usage: container-build.sh app|smoke}
 SRC=/work
-PKG=hermes-gadget-cz
+PKG=hermes-gadget
 TRIPLE=aarch64-linux-gnu
 JOBS=${CZ_JOBS:-$(nproc)}
 

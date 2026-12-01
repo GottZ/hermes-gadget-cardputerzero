@@ -13,4 +13,4 @@ work=${CZ_QEMU_WORK:-$ROOT/build/e2e-qemu}
 mkdir -p "$work"
 exec docker run "${cz_docker_run_flags[@]}" --init --network host \
   -v "$ROOT/build/arm64:/app:ro" -v "$work:$work" \
-  "$CZ_IMAGE" qemu-aarch64 -L / /app/hermes-gadget-cz "$@"
+  "$CZ_IMAGE" qemu-aarch64 -L / /app/hermes-gadget "$@"

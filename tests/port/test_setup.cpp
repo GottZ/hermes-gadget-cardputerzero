@@ -158,8 +158,8 @@ TEST("setup: an invalid address is refused at Test and Save, and focus goes back
 TEST("setup: the connection is saved to the configuration file, other keys kept, 0600") {
   const std::string dir = std::string(CZ_TEST_DIR) + "/cfgsave";
   (void)!std::system(("rm -rf '" + dir + "'").c_str());
-  const std::string path = dir + "/hermes-gadget-cz/config.json";
-  cz::make_private_dir(dir + "/hermes-gadget-cz");
+  const std::string path = dir + "/hermes-gadget/config.json";
+  cz::make_private_dir(dir + "/hermes-gadget");
   { std::ofstream f(path); f << R"({"camera": {"enabled": false}, "token": "old"})"; }
   CHECK(cz::save_connection(path, "ws://h:8765/gadget", "Desk", "", nullptr));
   cz::Config cfg;

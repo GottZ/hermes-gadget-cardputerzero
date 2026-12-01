@@ -28,9 +28,14 @@ import e2e  # noqa: E402
 from hermes_gadget_plugin.hub import DeviceHub  # noqa: E402
 from hermes_gadget_plugin.store import DeviceStore  # noqa: E402
 
-CONFIG = "~/.config/hermes-gadget-cz/config.json"
-STATE = "~/.local/state/hermes-gadget-cz"
-SOCK = "~/.local/state/hermes-gadget-cz/control.sock"
+CONFIG = "~/.config/hermes-gadget/config.json"
+STATE = "~/.local/state/hermes-gadget"
+SOCK = "~/.local/state/hermes-gadget/control.sock"
+# 0.1.0 kept its directories under the package's old name; the app takes them
+# over when the new ones are missing, so they go aside with the others.
+LEGACY = ("~/.config/hermes-gadget-cz", "~/.local/state/hermes-gadget-cz")
+LEGACY_ASIDE = "".join(f"test -d {d} && mv {d} {d}.aside; " for d in LEGACY)
+LEGACY_BACK = "".join(f"test -d {d}.aside && mv {d}.aside {d}; " for d in LEGACY)
 
 
 def keys_for(text: str) -> list[str]:
@@ -91,8 +96,8 @@ async def main() -> int:
 
     t.ssh(f"mkdir -p {a.remote_dir}/shots")
     # Aside: the configuration in use (kept byte for byte), and the running app (ended the user's way).
-    t.ssh(f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
-          f"test -f {CONFIG} && mv {CONFIG} {CONFIG}.aside; test -d {STATE} && mv {STATE} {STATE}.aside; true")
+    t.ssh(f"pidof hermes-gadget >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
+          f"test -f {CONFIG} && mv {CONFIG} {CONFIG}.aside; test -d {STATE} && mv {STATE} {STATE}.aside; {LEGACY_ASIDE}true")
     try:
         await hub.start()
         # The launcher with the app's tile, then start it the way a user does.
@@ -161,9 +166,9 @@ async def main() -> int:
         step("run", False, f"{type(exc).__name__}: {exc}")
     finally:
         # End the test app the user's way, put the configuration back, start the app again with it.
-        t.ssh(f"pidof hermes-gadget-cz >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
+        t.ssh(f"pidof hermes-gadget >/dev/null && python3 {a.remote_dir}/inject-keys.py ESC:3600; sleep 1.5; "
               f"rm -rf {CONFIG} {STATE}; test -f {CONFIG}.aside && mv {CONFIG}.aside {CONFIG}; "
-              f"test -d {STATE}.aside && mv {STATE}.aside {STATE}; true")
+              f"test -d {STATE}.aside && mv {STATE}.aside {STATE}; {LEGACY_BACK}true")
         await asyncio.sleep(1.0)
         shot = out / "launcher.png"
         e2e_fb = subprocess_out(dest, "head -c 108800 /dev/fb_lcd | base64 -w0")
