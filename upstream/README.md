@@ -61,11 +61,13 @@ commit independently of each other.
   applies on its own and after 0001.
 - **Not in the patch (design).** Two more places where CANCEL is not "back" on such a
   board. On the idle screen a short CANCEL opens the dashboard, or in interpreter mode
-  sends `interpret.flip`; the port lets ESC do nothing there and leaves both on F3
-  (a CANCEL on the idle screen). And with TALK held, CANCEL ends the recording on its
+  sends `interpret.flip`; the port keeps that, because the idle screen's hint names it
+  ("ESC shows sessions") and the port cannot change the hint; F3 does the same (a CANCEL
+  on the idle screen). And with TALK held, CANCEL ends the recording on its
   press, but its release then runs the idle-screen action and opens the dashboard; the
   port closes it again. With `cancel_back` the core could leave the idle screen alone
-  (the dashboard needs its own way in then, e.g. a public `App::open_dashboard()`) and
+  and name the dashboard's own key in the hint (it needs its own way in then, e.g. a
+  public `App::open_dashboard()`) and
   let the release after a press that discarded a held recording do nothing.
 
 ## 0002: the profile grid and thumbnails on keyboard boards (design)

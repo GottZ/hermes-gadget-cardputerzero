@@ -320,7 +320,7 @@ void KeyRouter::menu_return(MenuChild child) {
 
 // Whether the core's CANCEL goes back from what is on screen. On the home screen and the
 // screens of the connection it would open the sessions instead, or in interpreter mode change
-// who speaks next (both stay on F3).
+// who speaks next (both also on F3); back() lets the home screen keep it, see there.
 bool KeyRouter::cancel_goes_back() const {
   if (app_.camera_open() || app_.in_turn() || app_.widgets_open() || app_.profile_picker_open()) return true;
   switch (app_.screen()) {
@@ -340,6 +340,7 @@ bool KeyRouter::cancel_goes_back() const {
 // meanings in places: in the settings it steps down the list, on the home screen it opens the
 // sessions. Those places get their way back here; everywhere else CANCEL already is it.
 void KeyRouter::back() {
+  const bool had_toast = ov_.toast_showing();
   ov_.end_toast();
   if (ov_.composing()) return ov_.close();
   if (ov_.help_open()) {
@@ -365,7 +366,13 @@ void KeyRouter::back() {
     app_.close_notices_for_input();
     return;
   }
-  if (!cancel_goes_back()) return;  // the home screen: nothing to go back to
+  if (!cancel_goes_back()) {
+    // Nothing to go back to. The home screen names CANCEL for the sessions ("ESC shows
+    // sessions"; in interpreter mode, who speaks next) in the core's own text, which the port
+    // cannot change, so there ESC does what the screen says. A toast over it only goes.
+    if (app_.screen() == hg::Screen::Ready && !had_toast) pulse(hg::Button::Cancel);
+    return;
+  }
   // With TAB held, the core ends the recording on CANCEL's press; its release then acts as on
   // the home screen and opens the sessions. That is not back: close them again.
   const bool held_recording = talk_key_ && app_.screen() == hg::Screen::Listening;

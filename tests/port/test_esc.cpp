@@ -87,21 +87,22 @@ TEST("esc: a running hardware check ends on ESC and its row stays selected; ESC 
   }
 }
 
-TEST("esc: on the home screen ESC opens nothing; F3 opens the sessions and ESC closes them") {
+TEST("esc: on the home screen ESC does what the screen says (sessions); ESC closes them, F3 too") {
   czt::Rig r;
   r.online();
   r.server(kDashboard);
   r.advance(50);
   CHECK(r.app->screen() == hg::Screen::Ready);
+  CHECK(r.app->model().detail.find("ESC shows sessions") != std::string::npos);  // the core's hint
   r.tap(KEY_ESC);
-  CHECK(r.app->screen() == hg::Screen::Ready);
-  r.tap(KEY_BACKSPACE);
+  CHECK(r.app->screen() == hg::Screen::Dashboard);
+  r.tap(KEY_ESC);
   CHECK(r.app->screen() == hg::Screen::Ready);
   r.tap(KEY_F3);
   CHECK(r.app->screen() == hg::Screen::Dashboard);
   r.tap(KEY_ESC);
   CHECK(r.app->screen() == hg::Screen::Ready);
-  // A toast goes at once.
+  // A toast goes at once, and nothing opens under it.
   r.overlay.toast("Volume 60%", r.sys.clock);
   r.tap(KEY_ESC);
   CHECK(!r.overlay.toast_showing());
