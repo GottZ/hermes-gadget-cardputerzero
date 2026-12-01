@@ -6,6 +6,10 @@
 - The settings and the pairing carry over: on its first start the app moves
   `~/.config/hermes-gadget-cz` to `~/.config/hermes-gadget` and
   `~/.local/state/hermes-gadget-cz` to `~/.local/state/hermes-gadget`.
+- Fn+S / Fn+D and Fn+A set the device's volume and mute, the same volume the
+  launcher sets, in the launcher's 10 % steps; the notice shows the device's
+  value. The volume in the app's settings list and the agent's volume tool set
+  the same volume, so there is one volume to think about.
 
 # Hermes Gadget 0.1.0
 
