@@ -73,7 +73,7 @@ The settings are stored in `~/.config/hermes-gadget/config.json` (`server`, `nam
 |---|---|
 | TAB (hold), or Space when no message is open | Talk; release to send |
 | Any letter or digit | Start writing a message; Enter sends, Esc closes |
-| ESC (short) | Cancel, close, answer no |
+| ESC (short) | Back: close, leave the settings or the menu, cancel, answer no |
 | ESC (hold 3 s) | Leave the app (the launcher's gesture) |
 | Enter | Send, select, answer yes |
 | y / n, 1..6 | Answer a question, pick an answer |

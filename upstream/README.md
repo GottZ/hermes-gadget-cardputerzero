@@ -6,7 +6,15 @@ from the SDK, how the port copes today, and what is ready to send.
 All patches are against SDK commit `1178e2ec4cb0d9a12732bdf79dfcf77f37851564`
 (the pinned submodule).
 
-## 0001: make the CANCEL hold optional (patch, tested)
+## CANCEL on a keyboard: 0001 and 0005
+
+On a keyboard, CANCEL is ESC, and ESC already means something: the launcher ends an
+app while ESC is held, and users read a short press as "back". The core's CANCEL was
+made for boards with two or three buttons. Both patches let a board say so in
+`DeviceProfile`, and change nothing for the boards there are. They apply to the pinned
+commit independently of each other.
+
+### 0001: make the CANCEL hold optional (patch, tested)
 
 [0001-core-cancel-hold-optional.patch](0001-core-cancel-hold-optional.patch)
 
@@ -24,6 +32,41 @@ All patches are against SDK commit `1178e2ec4cb0d9a12732bdf79dfcf77f37851564`
 - **Checked.** SDK host tests: 739 cases, 0 failed with the patch; the new test fails
   without the `app.cpp` hunk (`[FAIL] app: a board without the CANCEL hold starts no
   session from a held CANCEL`, 739 cases, 1 failed).
+
+### 0005: CANCEL as a back key in the settings (patch, tested)
+
+[0005-core-cancel-back-in-settings.patch](0005-core-cancel-back-in-settings.patch)
+
+- **Problem.** In the settings, a released CANCEL steps to the next item
+  (`App::settings_input`, `app_settings.cpp:99`), and the hint bar says so
+  ("TAB: change | ESC: next"). On a board without scroll buttons that is how the list
+  is walked. On a keyboard the arrow keys walk it, and ESC is "back": a user pressing
+  ESC to leave the settings moved down the list instead (reported on the device). The
+  SDK's own Cardputer-ADV maps its ESC key to CANCEL the same way
+  (`drivers/cardputer_keys.hpp`).
+- **Today.** The port does not pass ESC to the core there. It calls
+  `App::close_settings()`, what the core's power key does in the settings; while a
+  hardware check runs (`settings_list_live()` is false) it sends CANCEL and then UP,
+  which ends the check and comes back to its row. The core's hint still reads
+  "ESC: next".
+- **Patch.** `DeviceProfile::cancel_back` (default `false`). With it, a released CANCEL
+  in the settings ends a running check ("Check stopped", the row stays) or else closes
+  the menu; the input check still names CANCEL on its press. The hint becomes
+  "{TALK}: change | {CANCEL}: back" (`Msg::SettingsHintBack`, English and Spanish). Adds
+  one test, the new hint to the i18n line-fit test, and a "keyboard" item to the inputs
+  in docs/porting.md.
+- **Checked.** SDK host tests: 739 cases, 0 failed with the patch; the new test fails
+  without the `app_settings.cpp` hunk (`[FAIL] settings: a board whose CANCEL is a back
+  key ends a check with it, then leaves the menu`, 739 cases, 1 failed). The patch
+  applies on its own and after 0001.
+- **Not in the patch (design).** Two more places where CANCEL is not "back" on such a
+  board. On the idle screen a short CANCEL opens the dashboard, or in interpreter mode
+  sends `interpret.flip`; the port lets ESC do nothing there and leaves both on F3
+  (a CANCEL on the idle screen). And with TALK held, CANCEL ends the recording on its
+  press, but its release then runs the idle-screen action and opens the dashboard; the
+  port closes it again. With `cancel_back` the core could leave the idle screen alone
+  (the dashboard needs its own way in then, e.g. a public `App::open_dashboard()`) and
+  let the release after a press that discarded a held recording do nothing.
 
 ## 0002: the profile grid and thumbnails on keyboard boards (design)
 

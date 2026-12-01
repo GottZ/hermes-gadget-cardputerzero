@@ -583,7 +583,7 @@ async def scenario(run: Run, args) -> None:
                                                             charset=s.charset, cols=s.display.get("text_cols"),
                                                             version=s.dashboard_version))
         await asyncio.sleep(0.3)
-        await run.key("ESC")
+        await run.key("F3")  # ESC is back: on the home screen it opens nothing
         await run.wait_screen("dashboard")
         await run.shot("dashboard")
         await run.key("ESC")
@@ -630,7 +630,7 @@ async def scenario(run: Run, args) -> None:
         state = await b.interpret(s, "es", "en")
         await asyncio.sleep(0.5)
         await run.shot("interpret")
-        await run.key("ESC")  # a short CANCEL flips the speaker
+        await run.key("F3")  # the core's CANCEL on the idle screen: in the mode it flips the speaker
         await asyncio.sleep(0.5)
         await b.interpret_off(s)
         await asyncio.sleep(0.3)

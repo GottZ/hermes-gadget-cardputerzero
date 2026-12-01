@@ -96,6 +96,9 @@ class SetupScreen {
   bool testing() const { return testing_; }
   bool token_shown() const { return show_token_; }
 
+  // A field differs from what the screen opened with.
+  bool edited() const;
+
  private:
   int items() const { return first_run_ ? Save + 1 : Cancel + 1; }
   void move(int delta);
@@ -108,8 +111,10 @@ class SetupScreen {
   ConnectionProbe& probe_;
   Hooks hooks_;
   bool open_ = false, first_run_ = false, testing_ = false, show_token_ = false;
+  bool discard_asked_ = false;  // ESC over edits has said so once; the next ESC discards them
   int focus_ = Address;
   TextField fields_[3];
+  std::string opened_[3];
   std::string status_;
   enum class Tone : uint8_t { Plain, Good, Bad } tone_ = Tone::Plain;
   uint32_t test_id_ = 0;
@@ -130,6 +135,8 @@ class AppMenu {
   };
   explicit AppMenu(Hooks hooks) : hooks_(std::move(hooks)) {}
   void open(std::vector<Entry> entries, std::string title);
+  // Back as it was left, on the same row: ESC on a screen one of its entries opened.
+  void reopen();
   void close();
   bool is_open() const { return open_; }
   bool key(const Key& k);

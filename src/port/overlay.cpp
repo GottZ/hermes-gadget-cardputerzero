@@ -228,7 +228,7 @@ void Overlay::paint_help(hg::Canvas& c) {
   c.fill_rect(0, 0, W, H, kBg);
   c.fill_rect(0, 0, W, kHeaderH, kBar);
   c.text(kPad, 3, "Keys", 1, kText);
-  c.text(W - kPad - hg::Canvas::text_width("Esc close", 1), 3, "Esc close", 1, kDim);
+  c.text(W - kPad - hg::Canvas::text_width("Esc back", 1), 3, "Esc back", 1, kDim);
   int line = 0, y = kHeaderH + 3;
   const int lh = hg::Canvas::line_height(1) + 1;
   size_t start = 0;
@@ -269,10 +269,13 @@ void Overlay::toast(std::string text, uint32_t now_ms, uint32_t for_ms) {
 }
 
 void Overlay::tick(uint32_t now_ms) {
-  if (!toast_.empty() && static_cast<int32_t>(now_ms - toast_until_) >= 0) {
-    toast_.clear();
-    repaint_ = true;  // the core redraws what the toast covered
-  }
+  if (static_cast<int32_t>(now_ms - toast_until_) >= 0) end_toast();
+}
+
+void Overlay::end_toast() {
+  if (toast_.empty()) return;
+  toast_.clear();
+  repaint_ = true;  // the core redraws what the toast covered
 }
 
 void Overlay::paint_toast(hg::Canvas& c) {

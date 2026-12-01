@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <utility>
 
 namespace cz {
 namespace {
@@ -143,6 +144,8 @@ void SetupScreen::open(const Values& current, bool first_run) {
   fields_[Name].max = 32;
   fields_[Token].set(current.token);
   fields_[Token].max = 256;
+  for (int i = Address; i <= Token; ++i) opened_[i] = fields_[i].text;
+  discard_asked_ = false;
   focus_ = current.server.empty() ? Address : Test;
   status_.clear();
   tone_ = Tone::Plain;
@@ -164,16 +167,33 @@ void SetupScreen::move(int delta) {
   changed();
 }
 
+bool SetupScreen::edited() const {
+  for (int i = Address; i <= Token; ++i)
+    if (fields_[i].text != opened_[i]) return true;
+  return false;
+}
+
 bool SetupScreen::key(const Key& k) {
   if (!open_) return false;
   const bool text = focus_ <= Token;
+  const bool asked = std::exchange(discard_asked_, false);
   switch (k.code) {
     case KEY_UP: move(-1); return true;
     case KEY_DOWN:
     case KEY_TAB: move(k.shift ? -1 : 1); return true;
     case KEY_ENTER: activate(); return true;
     case KEY_ESC:
-      if (!first_run_) close();  // the first setup has no way back: hold ESC leaves the app
+      if (first_run_) return true;  // the first setup has no way back: hold ESC leaves the app
+      if (edited() && !asked) {
+        // Back, but typed changes are not lost without a word: the screen says so, Enter saves.
+        discard_asked_ = true;
+        focus_ = Save;
+        status_ = "Not saved: Enter saves, Esc discards";
+        tone_ = Tone::Bad;
+        changed();
+        return true;
+      }
+      close();
       return true;
     default: break;
   }
@@ -328,6 +348,13 @@ void AppMenu::open(std::vector<Entry> entries, std::string title) {
   if (hooks_.changed) hooks_.changed();
 }
 
+void AppMenu::reopen() {
+  if (entries_.empty()) return;
+  open_ = true;
+  confirming_ = false;
+  if (hooks_.changed) hooks_.changed();
+}
+
 void AppMenu::close() {
   if (!open_) return;
   open_ = false;
@@ -406,7 +433,7 @@ void AppMenu::paint(hg::Canvas& c) const {
     c.text(18, 100, "Enter: yes    Esc: no", 1, kAccent);
   }
   c.fill_rect(0, H - 12, W, 12, kBar);
-  c.text(6, H - 10, "Fn+F/X move  Enter open  Esc close", 1, kDim);
+  c.text(6, H - 10, "Fn+F/X move  Enter open  Esc back", 1, kDim);
 }
 
 }  // namespace cz

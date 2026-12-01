@@ -10,6 +10,7 @@
 
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 #include "check.hpp"
 #include "config.hpp"
@@ -45,6 +46,66 @@ struct SetupRig {
     h.modal = [this](const cz::Key& k) { return setup.is_open() && setup.key(k); };
     keys = std::make_unique<cz::KeyRouter>(*r.app, r.overlay, h);
     r.keys.swap(keys);  // Rig::tap and Rig::type now go through this router
+  }
+};
+
+// The rig plus the app menu (F2) and the setup it opens, wired the way main.cpp wires them:
+// ESC on a screen the menu opened goes back to the menu, at the row it was left on.
+struct MenuRig {
+  czt::Rig r;
+  FakeProbe probe;
+  std::vector<cz::SetupScreen::Values> saved;
+  bool setup_from_menu = false;
+  cz::SetupScreen setup{probe,
+                        {[this](const cz::SetupScreen::Values& v) {
+                           setup_from_menu = false;
+                           saved.push_back(v);
+                         },
+                         [this] {
+                           r.overlay.close();
+                           if (std::exchange(setup_from_menu, false)) back_to_menu();
+                         },
+                         [this] { r.overlay.page_changed(); }}};
+  cz::AppMenu menu{{[this] { r.overlay.close(); }, [this] { r.overlay.page_changed(); }}};
+  std::unique_ptr<cz::KeyRouter> keys;
+  MenuRig() {
+    cz::KeyHooks h;
+    h.now = [this] { return r.sys.clock; };
+    h.modal = [this](const cz::Key& k) {
+      if (setup.is_open()) return setup.key(k);
+      if (menu.is_open()) return menu.key(k);
+      return false;
+    };
+    h.app_menu = [this] { open_menu(); };
+    h.menu_back = [this] { back_to_menu(); };
+    keys = std::make_unique<cz::KeyRouter>(*r.app, r.overlay, h);
+    r.keys.swap(keys);
+  }
+  void open_menu() {
+    std::vector<cz::AppMenu::Entry> e;
+    e.push_back({"Hermes connection", "", [this] {
+                   setup_from_menu = true;
+                   setup.open({"ws://hermes:8765/gadget", "Desk", ""}, false);
+                   r.overlay.open_page([this](hg::Canvas& c) { setup.paint(c); });
+                 },
+                 ""});
+    e.push_back({"Gadget settings", "", [this] {
+                   if (r.app->open_settings()) r.keys->opened_from_menu();
+                 },
+                 ""});
+    e.push_back({"Forget pairing", "", [] {}, "Forget?"});
+    e.push_back({"Keys", "", [this] {
+                   r.overlay.open_help("Keys\nTAB\ttalk");
+                   r.keys->opened_from_menu();
+                 },
+                 ""});
+    e.push_back({"Close", "", nullptr, ""});
+    menu.open(std::move(e), "Hermes Gadget");
+    r.overlay.open_page([this](hg::Canvas& c) { menu.paint(c); });
+  }
+  void back_to_menu() {
+    menu.reopen();
+    r.overlay.open_page([this](hg::Canvas& c) { menu.paint(c); });
   }
 };
 
@@ -143,6 +204,42 @@ TEST("setup: a failed test says why and still lets you save; ESC leaves only a l
   CHECK_EQ(s.saved.size(), 1u);
 }
 
+TEST("setup: ESC with unsaved changes asks once on the screen, then discards; Enter there saves") {
+  SetupRig s;
+  s.setup.open({"ws://hermes:8765/gadget", "Desk", ""}, false);
+  s.r.tap(KEY_UP);  // from Test to the token
+  s.r.tap(KEY_UP);  // the name
+  CHECK_EQ(s.setup.focus(), static_cast<int>(cz::SetupScreen::Name));
+  s.r.type("2");
+  s.r.tap(KEY_ESC);  // not silently lost: the screen says so and offers Save
+  CHECK(s.setup.is_open());
+  CHECK_EQ(s.setup.focus(), static_cast<int>(cz::SetupScreen::Save));
+  CHECK(s.setup.status().find("Not saved") == 0);
+  CHECK_EQ(s.setup.field(cz::SetupScreen::Name).text, std::string("Desk2"));
+  s.r.tap(KEY_ESC);  // the second ESC discards
+  CHECK(!s.setup.is_open());
+  CHECK(s.saved.empty());
+  // Asked, Enter saves what was typed.
+  s.setup.open({"ws://hermes:8765/gadget", "Desk", ""}, false);
+  s.r.tap(KEY_UP);
+  s.r.tap(KEY_UP);
+  s.r.type("3");
+  s.r.tap(KEY_ESC);
+  s.r.tap(KEY_ENTER);
+  CHECK(!s.setup.is_open());
+  CHECK_EQ(s.saved.size(), 1u);
+  if (!s.saved.empty()) CHECK_EQ(s.saved[0].name, std::string("Desk3"));
+  // A change typed back to what it was is no change: ESC leaves at once.
+  s.setup.open({"ws://hermes:8765/gadget", "Desk", ""}, false);
+  s.r.tap(KEY_UP);
+  s.r.tap(KEY_UP);
+  s.r.type("4");
+  s.r.tap(KEY_BACKSPACE);
+  s.r.tap(KEY_ESC);
+  CHECK(!s.setup.is_open());
+  CHECK_EQ(s.saved.size(), 1u);
+}
+
 TEST("setup: an invalid address is refused at Test and Save, and focus goes back to it") {
   SetupRig s;
   s.setup.open({"", "CardputerZero", ""}, true);
@@ -171,6 +268,83 @@ TEST("setup: the connection is saved to the configuration file, other keys kept,
   struct stat st{};
   CHECK(stat(path.c_str(), &st) == 0);
   CHECK_EQ(st.st_mode & 0777, 0600u);
+}
+
+TEST("menu: ESC on the settings, the key page or the setup it opened comes back to it, same row") {
+  MenuRig m;
+  m.r.online();
+  m.r.tap(KEY_F2);
+  CHECK(m.menu.is_open());
+  m.r.tap(KEY_DOWN);  // Gadget settings
+  m.r.tap(KEY_ENTER);
+  CHECK(!m.menu.is_open());
+  CHECK(m.r.app->settings_open());
+  m.r.tap(KEY_DOWN);
+  m.r.tap(KEY_ESC);
+  CHECK(!m.r.app->settings_open());
+  CHECK(m.menu.is_open());
+  CHECK(m.r.overlay.page_open());
+  CHECK_EQ(m.menu.selected(), 1);
+  // The key page, left with ESC and with Backspace.
+  for (uint16_t back : {uint16_t(KEY_ESC), uint16_t(KEY_BACKSPACE)}) {
+    m.r.tap(KEY_4);  // Keys
+    CHECK(m.r.overlay.help_open());
+    m.r.tap(back);
+    CHECK(m.menu.is_open());
+    CHECK_EQ(m.menu.selected(), 3);
+  }
+  // The connection setup, untouched: ESC goes straight back.
+  m.r.tap(KEY_1);
+  CHECK(m.setup.is_open());
+  m.r.tap(KEY_ESC);
+  CHECK(!m.setup.is_open());
+  CHECK(m.menu.is_open());
+  CHECK_EQ(m.menu.selected(), 0);
+  // ESC on the menu itself goes home.
+  m.r.tap(KEY_ESC);
+  CHECK(!m.menu.is_open());
+  CHECK(!m.r.overlay.active());
+  CHECK(m.r.app->screen() == hg::Screen::Ready);
+}
+
+TEST("menu: a setup it opened goes back to it unsaved and home saved; edits are asked about first") {
+  MenuRig m;
+  m.r.online();
+  m.r.tap(KEY_F2);
+  m.r.tap(KEY_ENTER);  // Hermes connection
+  CHECK(m.setup.is_open());
+  m.r.tap(KEY_UP);
+  m.r.tap(KEY_UP);  // the name
+  m.r.type("2");
+  m.r.tap(KEY_ESC);
+  CHECK(m.setup.is_open());  // says that the change is not saved
+  m.r.tap(KEY_ESC);
+  CHECK(!m.setup.is_open());
+  CHECK(m.saved.empty());
+  CHECK(m.menu.is_open());
+  m.r.tap(KEY_ENTER);  // again, and saved this time
+  m.r.tap(KEY_DOWN);   // from Test to Save
+  m.r.tap(KEY_ENTER);
+  CHECK_EQ(m.saved.size(), 1u);
+  CHECK(!m.setup.is_open());
+  CHECK(!m.menu.is_open());
+  CHECK(!m.r.overlay.active());
+}
+
+TEST("menu: settings it opened but closed another way do not lead back to it later") {
+  MenuRig m;
+  m.r.online();
+  m.r.tap(KEY_F2);
+  m.r.tap(KEY_2);  // Gadget settings
+  CHECK(m.r.app->settings_open());
+  m.r.tap(KEY_F2);  // F2 closes them: home
+  CHECK(!m.r.app->settings_open());
+  CHECK(!m.menu.is_open());
+  m.r.app->open_settings();  // opened another way (the core's chord, the console)
+  m.r.tap(KEY_ESC);
+  CHECK(!m.r.app->settings_open());
+  CHECK(!m.menu.is_open());
+  CHECK(!m.r.overlay.active());
 }
 
 TEST("menu: forgetting the pairing asks first; ESC keeps it") {

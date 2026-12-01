@@ -10,9 +10,11 @@
 //   TAB (held)        TALK: hold to talk, release to send (M5Stack reserves a long
 //                     TAB press for voice input); also Space when no message is open
 //   letters, digits   open the composer and type; Enter sends, Esc closes
-//   ESC (short)       CANCEL. A long ESC belongs to the launcher (it ends the app),
+//   ESC (short)       back: closes what is open, leaves the settings (ends a check running
+//                     in them first), discards a recording, stops a turn, answers no; on the
+//                     home screen nothing. A long ESC belongs to the launcher (it ends the app),
 //                     so ESC never reaches the core as a hold
-//   Backspace         CANCEL / back when no message is open
+//   Backspace         erases in a text; on the core's screens and the key page ESC
 //   arrows, F/Z/X/C   UP / DOWN (F/Z/X/C only where nothing can be typed)
 //   y / n, 1..6       answer a question / pick a choice
 //   Ctrl+N            new session;  Fn+H (F1) key help;  F2 settings;  F3 sessions;
@@ -44,6 +46,8 @@ struct KeyHooks {
   // A screen that takes every key while it is up (the setup, the app menu): true when used.
   std::function<bool(const Key&)> modal;
   std::function<void()> app_menu;  // F2; without it F2 opens the core's settings
+  // ESC on a screen the app menu opened (KeyRouter::opened_from_menu): the menu again, at its row.
+  std::function<void()> menu_back;
   std::function<bool()> has_mic;   // false: TAB explains instead of doing nothing
   // Fn+D (+1), Fn+S (-1), Fn+A (0, mute): the system volume; returns the notice to show.
   // Without it (no sound server: ALSA, files) the keys step the core's own volume.
@@ -63,9 +67,17 @@ class KeyRouter {
   // Whether typing a character opens the composer now.
   bool can_type() const;
 
+  // The app menu has just opened the core's settings or the key page: ESC there goes back to
+  // the menu (KeyHooks::menu_back) instead of home. Closed any other way, the link is forgotten.
+  void opened_from_menu();
+
  private:
+  enum class MenuChild : uint8_t { None, Settings, Help };
   void press(uint16_t code, bool repeat);
   void release(uint16_t code);
+  void back();  // ESC short, Backspace outside a text, Ctrl+C
+  bool cancel_goes_back() const;
+  void menu_return(MenuChild child);
   void pulse(hg::Button b);
   void scroll(int dir, int times = 1);
   void step_volume(int delta);
@@ -81,6 +93,7 @@ class KeyRouter {
   uint16_t talk_key_ = 0;
   uint32_t esc_down_at_ = 0;
   bool esc_down_ = false;
+  MenuChild menu_child_ = MenuChild::None;
   // Autorepeat of the last repeatable key.
   uint16_t repeat_code_ = 0;
   uint32_t repeat_next_ = 0;

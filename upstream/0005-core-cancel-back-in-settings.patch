@@ -1,0 +1,155 @@
+diff --git a/docs/porting.md b/docs/porting.md
+index d826cc0..36c07f2 100644
+--- a/docs/porting.md
++++ b/docs/porting.md
+@@ -151,6 +151,7 @@ Boards like the ESP32-S3-BOX family and the ESP32-S3-Touch-AMOLED-1.75 route aud
+ `App::on_button(Button, pressed)` takes four logical buttons: `Talk`, `Cancel`, `Up`, `Down`. Map any physical input onto them:
+ 
+ - **Touch screen:** `hg::TouchGestures` (`firmware/core/include/hg/touch.hpp`) turns raw touch samples into the buttons: hold anywhere is `Talk`, a quick tap answers "yes", a swipe down is `Cancel`, and a sideways swipe opens the profile grid. On a [choice](protocol.md#choices) a tap picks the answer under it, and a list longer than the screen scrolls with the finger. Feed it from the touch driver and set `DeviceProfile::touch_screen` so the hints say "Hold the screen to talk". `port_touch.cpp` does this for a CST9217. A touch controller wired to its own I2C pins sets `BoardConfig::touch.bus`; the firmware then opens that bus on the second I2C controller, as the Spotpear muma and 1.28-BOX do. Set `touch.ppi` to the glass's pixels per inch (resolution over the nominal diagonal, or the diameter of a round panel) so tap targets such as the profile grid cells come out about 7 mm tall; without it the UI assumes 200.
++- **A keyboard:** ESC → `Cancel`, the arrow keys → `Up` / `Down`, Enter → `Talk`. Its users read ESC as "back": set `DeviceProfile::cancel_back`, and `Cancel` in the settings ends a running check or leaves the menu instead of stepping to the next item (the hint bar says "ESC: back").
+ - **Rotary encoder:** detents → `Up` / `Down`; push → `Talk`.
+ - **A single button:** `Talk` only. Long-press handling for `Cancel` belongs in the port.
+ 
+diff --git a/firmware/core/include/hg/app.hpp b/firmware/core/include/hg/app.hpp
+index 79fcee0..9b17f78 100644
+--- a/firmware/core/include/hg/app.hpp
++++ b/firmware/core/include/hg/app.hpp
+@@ -52,6 +52,9 @@ struct DeviceProfile {
+   bool has_scroll_buttons = false;
+   std::string talk_label = "TALK";
+   std::string cancel_label = "CANCEL";
++  // CANCEL is a back key, as a keyboard's ESC is to its users: in the settings it ends a check
++  // running there, or leaves them, instead of stepping to the next item. Needs Up/Down to move.
++  bool cancel_back = false;
+   // The screen stands in for the buttons (hold to talk, tap to answer yes,
+   // swipe to cancel); on-screen hints are worded for touch.
+   bool touch_screen = false;
+diff --git a/firmware/core/include/hg/i18n.hpp b/firmware/core/include/hg/i18n.hpp
+index a390464..3952fba 100644
+--- a/firmware/core/include/hg/i18n.hpp
++++ b/firmware/core/include/hg/i18n.hpp
+@@ -26,6 +26,7 @@ namespace hg::i18n {
+   X(Settings,               "Settings") \
+   X(SettingsHintTouch,      "Tap: change | Drag: scroll") \
+   X(SettingsHintButtons,    "{0}: change | {1}: next") \
++  X(SettingsHintBack,       "{0}: change | {1}: back") \
+   X(SpeakerVolume,          "Speaker volume") \
+   X(ChangesSaved,           "Changes are saved.") \
+   X(NoSpeakerDriver,        "No speaker driver is active.") \
+diff --git a/firmware/core/src/app_settings.cpp b/firmware/core/src/app_settings.cpp
+index 6292a4c..dabca01 100644
+--- a/firmware/core/src/app_settings.cpp
++++ b/firmware/core/src/app_settings.cpp
+@@ -96,6 +96,15 @@ void App::settings_input(Button button, bool pressed) {
+     }
+     if (button != Button::Cancel) return;
+   }
++  if (button == Button::Cancel && !pressed && profile_.cancel_back) {
++    if (hardware_check_ != HardwareCheck::None) {
++      stop_hardware_check();
++      check_result_ = tr(i18n::Msg::CheckStopped);
++    } else {
++      close_settings();
++    }
++    return;
++  }
+   if ((button == Button::Cancel && !pressed) ||
+       ((button == Button::Up || button == Button::Down) && pressed)) {
+     stop_hardware_check();
+@@ -296,7 +305,8 @@ void App::settings_model() {
+   m.speaking = false;
+   const std::string talk = control(profile_.talk_label);
+   m.hint = profile_.touch_screen ? std::string(tr(Msg::SettingsHintTouch))
+-                                : tr(Msg::SettingsHintButtons, {talk, control(profile_.cancel_label)});
++                                : tr(profile_.cancel_back ? Msg::SettingsHintBack : Msg::SettingsHintButtons,
++                                     {talk, control(profile_.cancel_label)});
+   // Every item the board offers is a row; the selected one also fills detail and body.
+   m.settings.clear();
+   m.settings_sel = 0;
+diff --git a/firmware/core/src/i18n_es.cpp b/firmware/core/src/i18n_es.cpp
+index 15e1d72..49ce48b 100644
+--- a/firmware/core/src/i18n_es.cpp
++++ b/firmware/core/src/i18n_es.cpp
+@@ -13,6 +13,7 @@ const Entry kSpanish[] = {
+     {Msg::Settings, "Ajustes"},
+     {Msg::SettingsHintTouch, "Toca cambia, desliza mueve"},
+     {Msg::SettingsHintButtons, "{0}: cambia | {1}: pasa"},
++    {Msg::SettingsHintBack, "{0}: cambia | {1}: sale"},
+     {Msg::SpeakerVolume, "Volumen"},
+     {Msg::ChangesSaved, "Los cambios se guardan."},
+     {Msg::NoSpeakerDriver, "No hay controlador de bocina activo."},
+diff --git a/firmware/tests/test_app.cpp b/firmware/tests/test_app.cpp
+index a92dbba..e507d33 100644
+--- a/firmware/tests/test_app.cpp
++++ b/firmware/tests/test_app.cpp
+@@ -2298,6 +2298,47 @@ TEST("settings: hardware checks are local and prompts release the microphone") {
+   CHECK(!r.app.open_settings());
+ }
+ 
++TEST("settings: a board whose CANCEL is a back key ends a check with it, then leaves the menu") {
++  hg::DeviceProfile p = Rig::profile("ws://hermes.local:8765/gadget");
++  p.has_scroll_buttons = true;
++  p.cancel_label = "ESC";
++  p.cancel_back = true;  // a keyboard: ESC is back
++  Rig r(p);
++  r.bring_online(true);
++  auto down = [&r](int n) {
++    for (int i = 0; i < n; ++i) r.app.on_button(hg::Button::Down, true), r.app.on_button(hg::Button::Down, false);
++  };
++  CHECK(r.app.open_settings());
++  CHECK_EQ(r.app.model().hint, std::string("TALK: change | ESC: back"));
++  down(3);
++  CHECK_EQ(r.app.model().detail, std::string("Microphone check"));
++  r.app.console("talk");
++  r.app.console("release");
++  CHECK(r.fake.mic_on);
++  r.app.console("cancel");  // ends the check; the row stays
++  CHECK(!r.fake.mic_on);
++  CHECK(r.app.settings_open());
++  CHECK_EQ(r.app.model().detail, std::string("Microphone check"));
++  CHECK(r.app.model().body.find("Check stopped") != std::string::npos);
++  down(3);
++  CHECK_EQ(r.app.model().detail, std::string("Input check"));
++  r.app.console("talk");
++  r.app.console("release");
++  r.app.on_button(hg::Button::Cancel, true);  // the input check still names the button
++  CHECK(r.app.model().body.find("CANCEL pressed") != std::string::npos);
++  r.app.on_button(hg::Button::Cancel, false);
++  CHECK_EQ(r.app.model().detail, std::string("Input check"));
++  r.app.console("cancel");  // no check runs: back out of the menu
++  CHECK(!r.app.settings_open());
++  // The default is unchanged: CANCEL steps to the next item.
++  Rig d;
++  d.bring_online(true);
++  CHECK(d.app.open_settings());
++  d.app.console("cancel");
++  CHECK(d.app.settings_open());
++  CHECK_EQ(d.app.model().settings_sel, 1);
++}
++
+ TEST("settings: title hold and a drag on the list work without starting a recording") {
+   Rig r(Rig::touch_profile());
+   r.bring_online(true);
+diff --git a/firmware/tests/test_i18n.cpp b/firmware/tests/test_i18n.cpp
+index b25c95f..be8910e 100644
+--- a/firmware/tests/test_i18n.cpp
++++ b/firmware/tests/test_i18n.cpp
+@@ -225,7 +225,8 @@ std::string filled(Lang lang, Msg m) {
+   const std::string talk = "BOOT", cancel = hg::i18n::control_name(lang, "Swipe down");
+   std::string a = "", b = "";
+   switch (m) {
+-    case Msg::SettingsHintButtons: a = talk, b = "CANCEL"; break;  // only on boards with buttons
++    case Msg::SettingsHintButtons:
++    case Msg::SettingsHintBack: a = talk, b = "CANCEL"; break;  // only on boards with buttons
+     case Msg::ButtonYes: a = talk; break;
+     case Msg::ButtonNo: a = "CANCEL"; break;  // a No button needs a CANCEL button
+     case Msg::ButtonToClose:
+@@ -255,7 +256,7 @@ std::string filled(Lang lang, Msg m) {
+ // Messages the UI draws on a single line, cutting them with "..".
+ constexpr Msg kLines[] = {
+     // bottom-bar hints
+-    Msg::SettingsHintTouch, Msg::SettingsHintButtons, Msg::SwipeDownToClose, Msg::ButtonToClose,
++    Msg::SettingsHintTouch, Msg::SettingsHintButtons, Msg::SettingsHintBack, Msg::SwipeDownToClose, Msg::ButtonToClose,
+     Msg::SwipeDownToCancel, Msg::ButtonToCancel, Msg::KeepPowerOn, Msg::SeeDocs, Msg::ConfigureWifiSerial,
+     Msg::RetryIn, Msg::Attempt, Msg::WaitingForApproval, Msg::ButtonToDiscard, Msg::HermesWaiting,
+     Msg::ButtonToStop, Msg::HoldToReply, Msg::ButtonToReply, Msg::TapScreenToTalk, Msg::HoldScreenToTalk,

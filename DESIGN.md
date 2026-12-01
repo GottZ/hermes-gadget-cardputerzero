@@ -91,9 +91,9 @@ CANCEL, UP, DOWN); `KeyRouter` maps the keyboard onto them and adds typing.
 | Space held | TALK too, when no message is open | the largest key |
 | any letter/digit/symbol on Ready or a reply | opens the composer with it | typing is the CardputerZero's strength |
 | Enter | send the message; elsewhere select/yes | |
-| ESC short | CANCEL: discard a recording, stop a turn, close, no | ESC never reaches the core as a hold: a 3 s hold belongs to the launcher, and the core's "hold CANCEL 2 s = new session" would fire first |
+| ESC short | back: close what is open, leave the settings (a check running in them ends first), discard a recording, stop a turn, answer no; on the home screen nothing | ESC is "back" in other apps. The core, made for few buttons, steps down the settings list with CANCEL and opens the sessions with it on the home screen; there the router goes back itself (upstream 0005). ESC never reaches the core as a hold: a 3 s hold belongs to the launcher, and the core's "hold CANCEL 2 s = new session" would fire first |
 | Ctrl+N | new session (the console's `new-session`) | replaces the CANCEL hold |
-| Backspace | CANCEL/back when no message is open | |
+| Backspace | erases in a text; on the core's screens and the key page ESC, without autorepeat | one step back per press; the menu and the setup take ESC only |
 | Fn+F/X, F/X | UP/DOWN; F/Z/X/C plain only where nothing can be typed | the store's key guide |
 | Fn+Z/C | previous/next widget, else UP/DOWN | |
 | y / n, 1..6 | answer a question, pick a choice | |
@@ -106,6 +106,13 @@ CANCEL, UP, DOWN); `KeyRouter` maps the keyboard onto them and adds typing.
 The composer: full screen, 2x text, cursor (Fn+Z/C, Fn+K/N home/end), Backspace and
 Fn+Backspace (delete) with autorepeat (the driver has none), history of sent messages
 (Fn+F/X), 1000 characters. The hint bar of the core reads "Hold TAB to talk".
+
+ESC goes back one step. A screen the F2 menu opened (the Hermes connection, the core's
+settings, the key page) goes back to the menu, on the row it was opened from. The connection
+setup does not drop typed changes silently: the first ESC over them says "Not saved" and moves
+to Save (Enter saves), the second discards them. The sessions are F3 (in interpreter mode F3
+changes who speaks next, as the core's CANCEL on the idle screen does). The core's settings
+hint still reads "TAB: change | ESC: next"; upstream 0005 proposes the wording "ESC: back".
 
 ## Memory (352 MB, about 138 MB available with the desktop)
 
@@ -131,7 +138,8 @@ store users. A cleaner host-side format is proposed in `upstream/`.
 See [upstream/README.md](upstream/README.md). In short: the profile grid and profile
 thumbnails are touch-only (a keyboard board switches profiles one by one); the plugin
 only knows ESP32 firmware images; the core's CANCEL hold collides with launchers that
-reserve a long ESC.
+reserve a long ESC, and its CANCEL steps down the settings list where a keyboard's ESC
+should go back.
 
 ## Lead decisions (reversible)
 

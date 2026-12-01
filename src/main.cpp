@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "drivers.hpp"
@@ -57,7 +58,7 @@ const char* kHelp =
     "Space (hold)\ttalk, when no message is open\n"
     "type\twrite a message\n"
     "Enter\tsend / select / yes\n"
-    "Esc\tcancel, close, no\n"
+    "Esc\tback: close, cancel, no\n"
     "Esc (hold 3 s)\tleave the app\n"
     "Fn+F / Fn+X\tscroll up / down\n"
     "Fn+Z / Fn+C\tprevious / next\n"
@@ -447,8 +448,13 @@ int main(int argc, char** argv) {
     std::_Exit(75);
   };
   czd::WsProbe probe(loop, [&app] { return app.device_id(); }, [&sys] { return sys.now_ms(); });
+  // ESC on a screen the menu opened goes back to the menu, at the row it was left on.
+  std::function<void()> back_to_menu;
+  cz::KeyRouter* router = nullptr;  // the menu tells it which screen it opened
+  bool setup_from_menu = false;     // and a setup it opened, closed unsaved, goes back too
   cz::SetupScreen::Hooks setup_hooks;
   setup_hooks.save = [&](const cz::SetupScreen::Values& v) {
+    setup_from_menu = false;
     std::string e;
     if (!cz::save_connection(config_path, v.server, v.name, v.token, &e)) sys.log_from(hg::LogLevel::Warn, "setup", e);
     cfg.server = v.server;
@@ -458,10 +464,14 @@ int main(int argc, char** argv) {
     app.console("set server " + v.server);  // reconnects
     sys.log_from(hg::LogLevel::Info, "setup", "saved the Hermes connection");
   };
-  setup_hooks.closed = [&] { overlay.close(); };
+  setup_hooks.closed = [&] {
+    overlay.close();
+    if (std::exchange(setup_from_menu, false) && back_to_menu) back_to_menu();
+  };
   setup_hooks.changed = [&] { overlay.page_changed(); };
   cz::SetupScreen setup(probe, setup_hooks);
-  auto open_setup = [&](bool first_run) {
+  auto open_setup = [&](bool first_run, bool from_menu = false) {
+    setup_from_menu = from_menu;
     cz::SetupScreen::Values v;
     v.server = app.server_url().empty() ? cfg.server : app.server_url();
     v.name = core_value("name").empty() ? cfg.name : core_value("name");
@@ -476,16 +486,27 @@ int main(int argc, char** argv) {
   auto open_menu = [&] {
     std::vector<cz::AppMenu::Entry> e;
     const std::string server = app.server_url().empty() ? std::string("not set") : app.server_url();
-    e.push_back({"Hermes connection", server, [&] { open_setup(false); }, ""});
-    e.push_back({"Gadget settings", "volume, screen, talk mode, checks", [&] { app.open_settings(); }, ""});
+    e.push_back({"Hermes connection", server, [&] { open_setup(false, true); }, ""});
+    e.push_back({"Gadget settings", "volume, screen, talk mode, checks", [&] {
+                   if (app.open_settings() && router) router->opened_from_menu();
+                 },
+                 ""});
     e.push_back({"Forget pairing", "pair again with a new code", [&] {
                    app.console("forget-key");
                    relaunch_self();
                  },
                  "Forget this gadget's pairing? Hermes will show it a new pairing code."});
-    e.push_back({"Keys", "what every key does", [&] { overlay.open_help(kHelp); }, ""});
+    e.push_back({"Keys", "what every key does", [&] {
+                   overlay.open_help(kHelp);
+                   if (router) router->opened_from_menu();
+                 },
+                 ""});
     e.push_back({"Close", "back to Hermes", nullptr, ""});
     menu.open(std::move(e), "Hermes Gadget " CZ_VERSION);
+    overlay.open_page([&menu](hg::Canvas& c) { menu.paint(c); });
+  };
+  back_to_menu = [&] {
+    menu.reopen();
     overlay.open_page([&menu](hg::Canvas& c) { menu.paint(c); });
   };
   hooks.modal = [&](const cz::Key& k) {
@@ -494,11 +515,13 @@ int main(int argc, char** argv) {
     return false;
   };
   hooks.app_menu = open_menu;
+  hooks.menu_back = [&] { back_to_menu(); };
   hooks.has_mic = [&hal] { return hal.mic != nullptr; };
   // Fn+S/D/A: the device's (the sound server's) volume, as in the launcher.
   hooks.volume = drv.volume_key();
   if (!hooks.volume && !hal.speaker) hooks.volume = [](int) { return std::string("No audio device"); };
   cz::KeyRouter keys(app, overlay, hooks);
+  router = &keys;
   cz::EvdevReader keyboard(
       [&](const std::string&, cz::InputEvent ev) { loop.post([&keys, ev] { keys.on_event(ev); }); },
       [&sys](const std::string& m) { sys.log_from(hg::LogLevel::Info, "input", m); });

@@ -138,6 +138,12 @@ void KeyRouter::press(uint16_t code, bool repeat) {
   // The setup or the app menu owns the keyboard while it is up.
   if (hooks_.modal && hooks_.modal(Key{code, key_char(code, shift_), ctrl_, shift_})) return;
 
+  // Backspace erases with autorepeat; outside a text it is ESC, one step back per press.
+  if (code == KEY_BACKSPACE && !composing) {
+    repeat_code_ = 0;
+    if (repeat) return;
+  }
+
   // TALK: TAB always, Space whenever no message is open. on_button wakes the screen itself.
   if (code == KEY_TAB || (code == KEY_SPACE && !composing)) {
     if (repeat) return;
@@ -174,6 +180,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
       case KEY_DOWN: ov_.help_scroll(1); return;
       case KEY_PAGEUP: ov_.help_scroll(-8); return;
       case KEY_PAGEDOWN: ov_.help_scroll(8); return;
+      case KEY_BACKSPACE: return back();
       default: ov_.close(); return;  // any other key closes the page
     }
   }
@@ -209,7 +216,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
     if (hooks_.toast) hooks_.toast(r.rfind("@ok", 0) == 0 ? "New session" : "Not connected");
     return;
   }
-  if (ctrl_ && code == KEY_C) return pulse(hg::Button::Cancel);
+  if (ctrl_ && code == KEY_C) return back();
 
   const auto screen = app_.screen();
   switch (code) {
@@ -249,7 +256,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
       if (app_.widgets_showing()) app_.widget_step(code == KEY_LEFT ? -1 : 1);
       else scroll(code == KEY_LEFT ? -1 : 1);
       return;
-    case KEY_BACKSPACE: return pulse(hg::Button::Cancel);
+    case KEY_BACKSPACE: return back();
     case KEY_ENTER:
       if (can_type()) return ov_.open_composer("Message to Hermes");
       return pulse(hg::Button::Talk);  // select, yes, pick
@@ -297,12 +304,80 @@ void KeyRouter::release(uint16_t code) {
   if (code == KEY_ESC && esc_down_) {
     esc_down_ = false;
     if (hooks_.now() - esc_down_at_ >= kEscTapMs) return;  // the launcher's exit gesture, not ours
-    if (ov_.composing() || ov_.help_open()) return ov_.close();
-    pulse(hg::Button::Cancel);
+    back();
   }
 }
 
+void KeyRouter::opened_from_menu() {
+  menu_child_ = app_.settings_open() ? MenuChild::Settings : ov_.help_open() ? MenuChild::Help : MenuChild::None;
+}
+
+void KeyRouter::menu_return(MenuChild child) {
+  if (menu_child_ != child) return;
+  menu_child_ = MenuChild::None;
+  if (hooks_.menu_back) hooks_.menu_back();
+}
+
+// Whether the core's CANCEL goes back from what is on screen. On the home screen and the
+// screens of the connection it would open the sessions instead, or in interpreter mode change
+// who speaks next (both stay on F3).
+bool KeyRouter::cancel_goes_back() const {
+  if (app_.camera_open() || app_.in_turn() || app_.widgets_open() || app_.profile_picker_open()) return true;
+  switch (app_.screen()) {
+    case hg::Screen::Boot:
+    case hg::Screen::Offline:
+    case hg::Screen::Connecting:
+    case hg::Screen::Pairing:
+    case hg::Screen::Ready:
+    case hg::Screen::Error:
+    case hg::Screen::Updating:
+    case hg::Screen::Clock: return false;
+    default: return true;
+  }
+}
+
+// ESC is "back" on every screen. The core, made for boards with few buttons, gives CANCEL other
+// meanings in places: in the settings it steps down the list, on the home screen it opens the
+// sessions. Those places get their way back here; everywhere else CANCEL already is it.
+void KeyRouter::back() {
+  ov_.end_toast();
+  if (ov_.composing()) return ov_.close();
+  if (ov_.help_open()) {
+    ov_.close();
+    return menu_return(MenuChild::Help);
+  }
+  // The core's Wi-Fi setup and phone pairing screens close with CANCEL, over the settings too.
+  if (app_.wifi_setup_open() || app_.phone_pairing_open()) return pulse(hg::Button::Cancel);
+  if (app_.wake_display()) return;  // a dark screen only lights
+  if (app_.settings_open()) {
+    if (!app_.settings_list_live()) {
+      // A hardware check runs: CANCEL ends it and moves to the next row, UP comes back.
+      pulse(hg::Button::Cancel);
+      pulse(hg::Button::Up);
+      return;
+    }
+    app_.close_settings();  // what the core's power key does there ("Back")
+    return menu_return(MenuChild::Settings);
+  }
+  // A battery or charging notice over the screen: ESC closes the notice, not what is under it.
+  if (app_.battery_alert() || app_.charging_notice() || app_.charged_notice()) {
+    app_.mark_reply_read();
+    app_.close_notices_for_input();
+    return;
+  }
+  if (!cancel_goes_back()) return;  // the home screen: nothing to go back to
+  // With TAB held, the core ends the recording on CANCEL's press; its release then acts as on
+  // the home screen and opens the sessions. That is not back: close them again.
+  const bool held_recording = talk_key_ && app_.screen() == hg::Screen::Listening;
+  pulse(hg::Button::Cancel);
+  if (held_recording && app_.screen() == hg::Screen::Dashboard) pulse(hg::Button::Cancel);
+}
+
 void KeyRouter::tick() {
+  // A screen the menu opened that has closed some other way no longer leads back to it.
+  if ((menu_child_ == MenuChild::Settings && !app_.settings_open()) ||
+      (menu_child_ == MenuChild::Help && !ov_.help_open()))
+    menu_child_ = MenuChild::None;
   if (!repeat_code_) return;
   const uint32_t now = hooks_.now();
   if (static_cast<int32_t>(now - repeat_next_) < 0) return;

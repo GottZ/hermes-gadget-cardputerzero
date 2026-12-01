@@ -66,6 +66,7 @@ class Overlay final : public hg::Display {
   // --- toast ----------------------------------------------------------------
   void toast(std::string text, uint32_t now_ms, uint32_t for_ms = 1500);
   void tick(uint32_t now_ms);  // ends an expired toast
+  void end_toast();            // ESC: at once
   bool toast_showing() const { return !toast_.empty(); }
 
   bool active() const { return mode_ != Mode::None; }
