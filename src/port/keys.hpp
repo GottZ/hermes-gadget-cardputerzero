@@ -18,7 +18,7 @@
 //   arrows, F/Z/X/C   UP / DOWN (F/Z/X/C only where nothing can be typed)
 //   y / n, 1..6       answer a question / pick a choice
 //   Ctrl+N            new session;  Fn+H (F1) key help;  F2 settings;  F3 sessions;
-//   F4 widgets;  F5 camera;  F10 screen off/on;  F12 next Hermes profile;
+//   F4 widgets;  F5 camera (TAB takes a photo, Enter sends the photo to Hermes);  F10 screen off/on;  F12 next Hermes profile;
 //   Fn+U/I brightness;  Fn+A/S/D mute and volume;  Fn+Q stops playback;  Fn+J screenshot
 #pragma once
 
@@ -52,6 +52,12 @@ struct KeyHooks {
   // Fn+D (+1), Fn+S (-1), Fn+A (0, mute): the system volume; returns the notice to show.
   // Without it (no sound server: ALSA, files) the keys step the core's own volume.
   std::function<std::string(int)> volume;
+  // The camera screen shows a photo it took (camera_shot); Enter then sends it: camera_send
+  // promises the photo to Hermes' next camera.capture (false: nothing to send) and
+  // camera_prompt is the message that asks Hermes to fetch it.
+  std::function<bool()> camera_shot;
+  std::function<bool()> camera_send;
+  std::string camera_prompt;
 };
 
 class KeyRouter {
@@ -63,6 +69,7 @@ class KeyRouter {
   static constexpr uint32_t kEscTapMs = 500;      // the launcher shows its exit hint from here on
   static constexpr uint32_t kRepeatDelayMs = 450;
   static constexpr uint32_t kRepeatEveryMs = 70;
+  static constexpr uint32_t kShotHintMs = 61000;  // past the core's 60 s on an untouched camera screen
 
   // Whether typing a character opens the composer now.
   bool can_type() const;
@@ -93,6 +100,7 @@ class KeyRouter {
   uint16_t talk_key_ = 0;
   uint32_t esc_down_at_ = 0;
   bool esc_down_ = false;
+  bool shot_hinted_ = false;  // the "Enter sends" notice was shown for the photo on screen
   MenuChild menu_child_ = MenuChild::None;
   // Autorepeat of the last repeatable key.
   uint16_t repeat_code_ = 0;

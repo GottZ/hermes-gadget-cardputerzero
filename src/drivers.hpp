@@ -30,6 +30,10 @@ class Drivers {
   hg::AudioDecoder* decoder();
   hg::Power* power();
   hg::Camera* camera();
+  // The camera screen's photo: whether one is up, and promising it to the camera.capture Hermes
+  // calls next (RpicamCamera::send_shot). Both false without a camera.
+  bool camera_shot_on_screen() const;
+  bool camera_send_shot();
   std::function<void(uint8_t)> backlight_hook();
   bool has_motion() const;
   // Device actions to register before App::begin (camera.capture, ir.send, ir.learn).

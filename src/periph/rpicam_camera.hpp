@@ -91,7 +91,7 @@ class RpicamCamera final : public hg::Camera {
   // listed a camera.
   bool available() const override;
   bool draw_preview(uint16_t x, uint16_t y, uint16_t w, uint16_t h) override;
-  bool capture(Still& out, std::string& error) override;
+  bool capture(Still& out, std::string& error) override;  // the camera screen's photo; kept, see send_shot()
 
   // Ends the live view (and waits for its process to be reaped).
   void stop();
@@ -106,6 +106,16 @@ class RpicamCamera final : public hg::Camera {
   // The action of docs/protocol.md "Optional camera.capture action".
   hg::Action make_capture_action();
 
+  // Sending the photo of the camera screen. The core's camera screen only shows its photo;
+  // the protocol gives a device no message to send one, only the camera.capture action Hermes
+  // calls. So the photo capture() took for the screen is kept until the live view returns, and
+  // send_shot() promises it to the next camera.capture within ttl_ms: the port then asks Hermes
+  // in a message to fetch the photo, and the action answers with this one instead of a new one.
+  bool shot_on_screen() const;         // a photo of capture() is held and no live view came since
+  bool send_shot(uint32_t ttl_ms);     // false: no photo held
+  bool send_pending() const;           // promised and not yet fetched or expired
+  void discard_shot();                 // the camera screen closed: drop a photo nothing waits for
+
   // Template expansion (exposed for tests).
   static std::vector<std::string> expand(const std::vector<std::string>& tmpl, const std::string& prog, int w, int h,
                                          double fps, int rot, int frames);
@@ -113,6 +123,7 @@ class RpicamCamera final : public hg::Camera {
 
  private:
   void log(hg::LogLevel level, const std::string& msg) const;
+  bool capture_fresh(Still& out, std::string& error);
   bool start_preview_locked();
   void stop_preview_locked();
   void preview_loop(Subprocess proc, size_t frame_bytes);
@@ -129,6 +140,11 @@ class RpicamCamera final : public hg::Camera {
   std::atomic<uint64_t> last_draw_ms_{0};
   std::atomic<pid_t> preview_pid_{-1};
   uint64_t backoff_until_ms_ = 0;
+
+  mutable std::mutex shot_mu_;
+  Still shot_;                   // the camera screen's photo; empty while there is none
+  bool shot_on_screen_ = false;
+  uint64_t send_until_ms_ = 0;   // 0: not promised
 
   std::mutex frame_mu_;
   std::vector<uint8_t> ready_;  // the newest complete frame

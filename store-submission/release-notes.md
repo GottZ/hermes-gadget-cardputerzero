@@ -1,3 +1,10 @@
+# Hermes Gadget 0.1.2
+
+- The camera screen (F5) can send its photo: after TAB has taken one, Enter sends
+  it to Hermes and the reply says what it shows; TAB takes another instead. Until
+  now the photo could only be looked at. `camera.send_prompt` in the configuration
+  sets the words that go with the photo.
+
 # Hermes Gadget 0.1.1
 
 - The package is now called `hermes-gadget` (up to 0.1.0 `hermes-gadget-cz`), the

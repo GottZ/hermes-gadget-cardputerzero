@@ -68,7 +68,8 @@ const char* kHelp =
     "F2 (Fn+2)\tmenu: Hermes connection, settings\n"
     "F3 (Fn+3)\tHermes sessions\n"
     "F4 (Fn+4)\twidgets\n"
-    "F5 (Fn+5)\tcamera\n"
+    "F5 (Fn+5)\tcamera: Tab takes a photo,\n"
+    "\tEnter sends it to Hermes\n"
     "F10 (Fn+0)\tscreen off / on\n"
     "F12 (Fn+P)\tnext Hermes profile\n"
     "Fn+U / Fn+I\tbrightness\n"
@@ -518,6 +519,9 @@ int main(int argc, char** argv) {
   hooks.menu_back = [&] { back_to_menu(); };
   hooks.has_mic = [&hal] { return hal.mic != nullptr; };
   // Fn+S/D/A: the device's (the sound server's) volume, as in the launcher.
+  hooks.camera_shot = [&drv] { return drv.camera_shot_on_screen(); };
+  hooks.camera_send = [&drv] { return drv.camera_send_shot(); };
+  hooks.camera_prompt = cfg.camera_send_prompt;
   hooks.volume = drv.volume_key();
   if (!hooks.volume && !hal.speaker) hooks.volume = [](int) { return std::string("No audio device"); };
   cz::KeyRouter keys(app, overlay, hooks);

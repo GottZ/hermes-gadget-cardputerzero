@@ -1,7 +1,7 @@
 {
   "app_name": "Hermes Gadget",
   "package_name": "hermes-gadget",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "bin_name": "hermes-gadget",
   "description": "Voice companion for your own Hermes Agent on the CardputerZero",
   "store": {

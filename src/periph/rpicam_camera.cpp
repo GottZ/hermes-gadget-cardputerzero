@@ -241,6 +241,7 @@ bool RpicamCamera::draw_preview(uint16_t x, uint16_t y, uint16_t w, uint16_t h) 
   std::lock_guard<std::mutex> lock(op_mu_);
   const uint64_t now = mono_ms();
   last_draw_ms_ = now;
+  discard_shot();  // the live view is back: the photo left the screen
   if (!executable_ || probe_state_.load() == 0) return false;
   if (probe_state_.load() < 0 && probe_thread_.joinable()) return false;  // the probe holds the camera briefly
   if (worker_done_.load()) {
@@ -264,6 +265,41 @@ bool RpicamCamera::draw_preview(uint16_t x, uint16_t y, uint16_t w, uint16_t h) 
 }
 
 bool RpicamCamera::capture(Still& out, std::string& error) {
+  if (!capture_fresh(out, error)) return false;
+  std::lock_guard<std::mutex> lock(shot_mu_);
+  shot_ = out;
+  shot_on_screen_ = true;
+  send_until_ms_ = 0;
+  return true;
+}
+
+bool RpicamCamera::shot_on_screen() const {
+  std::lock_guard<std::mutex> lock(shot_mu_);
+  return shot_on_screen_ && !shot_.pixels.empty();
+}
+
+bool RpicamCamera::send_shot(uint32_t ttl_ms) {
+  std::lock_guard<std::mutex> lock(shot_mu_);
+  if (shot_.pixels.empty()) return false;
+  send_until_ms_ = mono_ms() + ttl_ms;
+  shot_on_screen_ = false;
+  return true;
+}
+
+bool RpicamCamera::send_pending() const {
+  std::lock_guard<std::mutex> lock(shot_mu_);
+  return send_until_ms_ != 0 && mono_ms() < send_until_ms_ && !shot_.pixels.empty();
+}
+
+void RpicamCamera::discard_shot() {
+  std::lock_guard<std::mutex> lock(shot_mu_);
+  shot_on_screen_ = false;
+  if (send_until_ms_ != 0 && mono_ms() < send_until_ms_) return;  // Hermes may still fetch it
+  send_until_ms_ = 0;
+  shot_ = {};
+}
+
+bool RpicamCamera::capture_fresh(Still& out, std::string& error) {
   std::lock_guard<std::mutex> lock(op_mu_);
   if (!executable_) {
     error = cfg_.program + " is not available";
@@ -339,7 +375,18 @@ hg::Action RpicamCamera::make_capture_action() {
   a.params.set("type", "object").set("properties", hg::json::Value::object());
   a.handler = [this](const hg::json::Value&, hg::json::Value& result, std::string& error) {
     Still still;
-    if (!capture(still, error)) return false;
+    bool promised = false;
+    {
+      // The photo the user sent from the camera screen, once (see send_shot()).
+      std::lock_guard<std::mutex> lock(shot_mu_);
+      if (send_until_ms_ != 0 && mono_ms() < send_until_ms_ && !shot_.pixels.empty()) {
+        still = std::move(shot_);
+        shot_ = {};
+        promised = true;
+      }
+      if (send_until_ms_ != 0) send_until_ms_ = 0;
+    }
+    if (!promised && !capture_fresh(still, error)) return false;
     if (still.pixels.size() > static_cast<size_t>(kMaxCaptureW) * kMaxCaptureH * 2u ||
         still.pixels.size() != static_cast<size_t>(still.width) * still.height * 2u) {
       error = "captured image exceeds the action-result limit";

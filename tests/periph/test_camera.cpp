@@ -211,6 +211,50 @@ TEST("camera: capture stops the live view and returns 640x480 RGB565 LE of the l
   CHECK(argv.find("\"--width\", \"640\"") != std::string::npos);
 }
 
+TEST("camera: the camera screen's photo is kept and answers the next camera.capture once it is sent") {
+  const std::string dir = fakefs::fresh_root("cam_send");
+  FakeDisplay d;
+  RpicamCamera cam(d, fake_cfg(dir, "normal"));
+  cam.wait_probe();
+  CHECK(!cam.shot_on_screen());
+  CHECK(!cam.send_shot(60000));  // nothing taken yet
+  hg::Camera::Still s;
+  std::string e;
+  CHECK(cam.capture(s, e));
+  CHECK(cam.shot_on_screen());
+  CHECK(!cam.send_pending());
+  // The live view coming back (a retake) drops the photo.
+  cam.draw_preview(0, 20, 320, 130);
+  CHECK(!cam.shot_on_screen());
+  CHECK(!cam.send_shot(60000));
+  cam.stop();
+
+  CHECK(cam.capture(s, e));
+  fakefs::put(dir, "argv.log", "");
+  CHECK(cam.send_shot(60000));
+  CHECK(cam.send_pending());
+  CHECK(!cam.shot_on_screen());
+  cam.discard_shot();  // the screen closing does not take a promised photo away
+  CHECK(cam.send_pending());
+  hg::Action a = cam.make_capture_action();
+  hg::json::Value r1 = hg::json::Value::object(), r2 = hg::json::Value::object();
+  CHECK(a.handler(hg::json::Value::object(), r1, e));
+  CHECK_EQ(fakefs::get(dir, "argv.log"), std::string());  // the kept photo: the camera did not run
+  CHECK_EQ(r1["width"].as_int(), static_cast<int64_t>(640));
+  CHECK(!cam.send_pending());
+  // Once only: the next call takes a new picture.
+  CHECK(a.handler(hg::json::Value::object(), r2, e));
+  CHECK(fakefs::get(dir, "argv.log").find("--frames") != std::string::npos);
+  CHECK_EQ(r1["image_b64"].as_string(), r2["image_b64"].as_string());  // the fake camera shows the same scene
+
+  // A promise that ran out is not kept.
+  CHECK(cam.capture(s, e));
+  CHECK(cam.send_shot(0));
+  CHECK(!cam.send_pending());
+  cam.discard_shot();
+  CHECK(!cam.send_shot(60000));
+}
+
 TEST("camera: a failing capture reports the program's error") {
   const std::string dir = fakefs::fresh_root("cam_fail");
   FakeDisplay d;

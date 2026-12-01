@@ -255,6 +255,8 @@ hg::AudioOut* Drivers::speaker() { return d_->speaker.get(); }
 hg::AudioDecoder* Drivers::decoder() { return d_->opus.get(); }
 hg::Power* Drivers::power() { return d_->power.get(); }
 hg::Camera* Drivers::camera() { return d_->camera.get(); }
+bool Drivers::camera_shot_on_screen() const { return d_->camera && d_->camera->shot_on_screen(); }
+bool Drivers::camera_send_shot() { return d_->camera && d_->camera->send_shot(120000); }
 bool Drivers::has_motion() const { return d_->imu != nullptr; }
 
 std::function<void(uint8_t)> Drivers::backlight_hook() {
@@ -297,7 +299,10 @@ void Drivers::tick(hg::App& app) {
   Impl& d = *d_;
   // The camera's subprocess runs only while its screen is open (or a capture needs it).
   const bool open = app.camera_open();
-  if (d.camera && d.camera_was_open && !open) d.camera->stop();
+  if (d.camera && d.camera_was_open && !open) {
+    d.camera->stop();
+    d.camera->discard_shot();  // a photo promised to Hermes stays until it is fetched or expires
+  }
   d.camera_was_open = open;
   // Motion while dozing: slower, still under the core's two-second stale limit.
   if (d.imu) {

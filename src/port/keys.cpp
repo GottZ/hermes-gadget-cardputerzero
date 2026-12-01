@@ -218,6 +218,23 @@ void KeyRouter::press(uint16_t code, bool repeat) {
   }
   if (ctrl_ && code == KEY_C) return back();
 
+  // The camera screen with its photo up: Enter sends the photo. The core only shows it (a tap
+  // retakes) and the protocol has no message for a photo, so the port asks Hermes in words to
+  // fetch it and answers that camera.capture with this photo (RpicamCamera::send_shot).
+  if (code == KEY_ENTER && app_.camera_open() && hooks_.camera_shot && hooks_.camera_shot()) {
+    if (repeat) return;
+    if (!app_.online() || !app_.paired()) {
+      if (hooks_.toast) hooks_.toast("Not connected: the photo was not sent");
+      return;
+    }
+    if (!hooks_.camera_send || !hooks_.camera_send()) return;
+    shot_hinted_ = false;  // the notice below replaces the photo's
+    app_.close_camera();
+    app_.submit_text(hooks_.camera_prompt);
+    if (hooks_.toast) hooks_.toast("Photo sent to Hermes");
+    return;
+  }
+
   const auto screen = app_.screen();
   switch (code) {
     case KEY_F1:
@@ -385,6 +402,14 @@ void KeyRouter::tick() {
   if ((menu_child_ == MenuChild::Settings && !app_.settings_open()) ||
       (menu_child_ == MenuChild::Help && !ov_.help_open()))
     menu_child_ = MenuChild::None;
+  // A photo is up on the camera screen: say what Enter does with it (the core's own hint
+  // there only names the retake, as a tap).
+  // The notice stays while the photo does: the core draws a photo once, so a notice that
+  // went earlier would leave its rows behind on it.
+  const bool shot = app_.camera_open() && hooks_.camera_shot && hooks_.camera_shot();
+  if (shot && !shot_hinted_) ov_.toast("Enter: send to Hermes   Tab: retake", hooks_.now(), kShotHintMs);
+  if (!shot && shot_hinted_) ov_.end_toast();
+  shot_hinted_ = shot;
   if (!repeat_code_) return;
   const uint32_t now = hooks_.now();
   if (static_cast<int32_t>(now - repeat_next_) < 0) return;

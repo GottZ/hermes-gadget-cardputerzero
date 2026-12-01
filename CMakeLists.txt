@@ -3,7 +3,7 @@
 # pinned as a git submodule). The core is used unchanged; everything under
 # src/ is the CardputerZero port (HAL drivers, input, packaging glue).
 cmake_minimum_required(VERSION 3.16)
-project(hermes_gadget_cardputerzero VERSION 0.1.1 LANGUAGES C CXX)
+project(hermes_gadget_cardputerzero VERSION 0.1.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
