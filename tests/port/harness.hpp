@@ -81,7 +81,8 @@ struct Rig {
   int screenshots = 0;
 
   uint8_t backlight = 100;
-  Rig() {
+  // speaker: the core's AudioOut (none by default); volume: KeyHooks::volume (the system volume).
+  explicit Rig(hg::AudioOut* speaker = nullptr, std::function<std::string(int)> volume = {}) {
     panel.open();
     panel.set_backlight_hook([this](uint8_t p) { backlight = p; });  // a dimmable panel, as on the device
     hal.system = &sys;
@@ -89,6 +90,7 @@ struct Rig {
     hal.storage = &sys;
     hal.display = &overlay;
     hal.mic = &mic;
+    hal.speaker = speaker;
     hg::DeviceProfile p;
     p.board = "cardputer-zero";
     p.firmware = "0.1.0-test";
@@ -103,6 +105,7 @@ struct Rig {
     hooks.toast = [this](const std::string& t) { toasts.push_back(t); };
     hooks.screenshot = [this] { ++screenshots; };
     hooks.help_text = [] { return std::string("Keys\nTAB\ttalk"); };
+    hooks.volume = std::move(volume);
     keys = std::make_unique<cz::KeyRouter>(*app, overlay, hooks);
     app->begin();
   }

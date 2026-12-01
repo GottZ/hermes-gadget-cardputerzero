@@ -10,6 +10,7 @@
 #include <cstdlib>
 
 #include "audio/pulse_audio.hpp"
+#include "audio/pulse_sink_mixer.hpp"
 #include "check.hpp"
 #include "test_util.hpp"
 
@@ -135,4 +136,49 @@ TEST("pulse: abort() stops the stream at once (needs CZ_TEST_PULSE_SERVER)") {
   const double took = cz_test::ms_since(t2);
   CHECK(took > 400 && took < 1500);
   std::printf("  pulse abort: busy() false after the abort, next 500 ms stream took %.0f ms\n", took);
+}
+
+TEST("pulse: the system volume without a server is no sink, quickly, and asks again only later") {
+  PulseSinkMixerConfig c;
+  c.conn.server = "unix:" + cz_test::data_path("no-such-pulse-socket");
+  PulseSinkMixer m(c, {});
+  const auto t = std::chrono::steady_clock::now();
+  CHECK(!m.read().has_value());
+  CHECK(!m.set_percent(50));
+  CHECK(!m.set_muted(true));
+  CHECK(!m.changed());
+  CHECK(cz_test::ms_since(t) < 1000);
+}
+
+TEST("pulse: percent and PulseAudio's volume scale agree both ways") {
+  for (int p = 0; p <= 100; ++p) CHECK_EQ(PulseSinkMixer::percent_from_volume(PulseSinkMixer::volume_from_percent(p)), p);
+  CHECK_EQ(PulseSinkMixer::volume_from_percent(100), uint32_t{0x10000U});
+  CHECK_EQ(PulseSinkMixer::percent_from_volume(49152), 75);
+}
+
+TEST("pulse: the system volume reads and sets the sink's level and mute (needs CZ_TEST_PULSE_SERVER)") {
+  if (!test_server()) return;
+  PulseSinkMixerConfig c;
+  c.conn.server = test_server();
+  PulseSinkMixer none(c, {});  // no session manager here, so no default sink: no audio device
+  CHECK(!none.read().has_value());
+  c.sink = test_sink();
+  PulseSinkMixer m(c, {});
+  PulseSinkMixer other(c, {});  // the launcher, another app
+  CHECK(m.set_percent(30));
+  CHECK(m.set_muted(false));
+  auto l = m.read();
+  CHECK(l.has_value());
+  if (!l) return;
+  CHECK_EQ(l->percent, 30);
+  CHECK(!l->muted);
+  CHECK(m.set_muted(true));
+  CHECK(m.read()->muted);
+  CHECK_EQ(m.read()->percent, 30);
+  CHECK(m.set_muted(false));
+  // A change from the other connection is reported, then read.
+  wait_until([&] { return !m.changed(); }, 2000);
+  CHECK(other.set_percent(70));
+  CHECK(wait_until([&] { return m.changed(); }, 2000));
+  CHECK_EQ(m.read()->percent, 70);
 }

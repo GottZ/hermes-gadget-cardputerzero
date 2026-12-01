@@ -6,6 +6,7 @@ set(CZ_AUDIO_TEST_SOURCES
   test_pcm.cpp test_agc.cpp
   test_engine.cpp
   test_wav.cpp
+  test_system_volume.cpp
 )
 if(CZ_WITH_ALSA)
   list(APPEND CZ_AUDIO_TEST_SOURCES test_alsa.cpp)

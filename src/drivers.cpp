@@ -8,6 +8,8 @@
 #include "audio/alsa_audio.hpp"
 #include "audio/opus_decoder.hpp"
 #include "audio/pulse_audio.hpp"
+#include "audio/pulse_sink_mixer.hpp"
+#include "audio/system_volume.hpp"
 #include "audio/wav_file_audio.hpp"
 #include "periph/backlight.hpp"
 #include "periph/headphone.hpp"
@@ -73,6 +75,10 @@ struct Drivers::Impl {
 
   std::unique_ptr<hg::AudioIn> mic;
   AgcMic* agc = nullptr;
+  // The system volume (pulse only): outlives the speaker, which hands it the core's volume.
+  std::unique_ptr<cz::audio::SinkMixer> mixer;
+  std::unique_ptr<cz::audio::SystemVolume> volume;
+  uint32_t volume_polled_ms = 0;
   std::unique_ptr<hg::AudioOut> speaker;
   std::unique_ptr<cz::audio::OpusDecoder> opus;
   std::unique_ptr<cz::periph::SysfsPower> power;
@@ -127,6 +133,9 @@ Drivers::Drivers(const cz::Config& cfg, cz::MainLoop& loop, cz::LinuxSystem& sys
     sc.rate = static_cast<unsigned>(cfg.speaker_rate);
     sc.conn.role = cfg.media_role;
     d.speaker = std::make_unique<cz::audio::PulseSpeaker>(sc, d.log("speaker"));
+    cz::audio::PulseSinkMixerConfig vc;
+    vc.sink = cfg.audio_output;
+    d.mixer = std::make_unique<cz::audio::PulseSinkMixer>(vc, d.log("volume"));
     d.audio_desc = "pulse";
   } else if (be == "alsa") {
     cz::audio::AlsaMicConfig mc;
@@ -149,6 +158,13 @@ Drivers::Drivers(const cz::Config& cfg, cz::MainLoop& loop, cz::LinuxSystem& sys
     d.audio_desc = "file";
   } else {
     d.audio_desc = "none";
+  }
+  if (d.mixer && d.speaker) {  // one volume: the system's (system_volume.hpp)
+    d.volume = std::make_unique<cz::audio::SystemVolume>(d.mixer.get());
+    d.volume->set_core_writer([&d](int p) {
+      if (hg::App* a = d.app()) a->console("set volume " + std::to_string(p));
+    });
+    d.speaker = std::make_unique<cz::audio::SystemVolumeSpeaker>(std::move(d.speaker), *d.volume);
   }
   if (d.speaker && cfg.opus) d.opus = std::make_unique<cz::audio::OpusDecoder>(d.log("opus"));
   if (d.mic) {  // every microphone goes through the automatic gain
@@ -259,6 +275,7 @@ std::vector<hg::Action> Drivers::actions() {
 
 void Drivers::start(hg::App&) {
   Impl& d = *d_;
+  if (d.volume) d.volume->sync();  // the core's volume setting shows the system's from now on
   if (d.imu) {
     d.imu->set_on_motion([&d](int16_t x, int16_t y, int16_t z) {
       d.with_app([x, y, z](hg::App& a) { a.on_motion(x, y, z); });
@@ -287,6 +304,21 @@ void Drivers::tick(hg::App& app) {
     const double want = app.dozing() ? 2.0 : 10.0;
     if (d.imu->rate_hz() != want) d.imu->set_rate_hz(want);
   }
+  // The system volume changed elsewhere (launcher, other apps): the core's setting follows.
+  if (d.volume && d.sys.now_ms() - d.volume_polled_ms >= 250) {
+    d.volume_polled_ms = d.sys.now_ms();
+    d.volume->poll();
+  }
+}
+
+std::function<std::string(int)> Drivers::volume_key() {
+  cz::audio::SystemVolume* v = d_->volume.get();
+  if (!v) return {};
+  return [v](int step) {
+    return cz::audio::volume_notice(v->key(step > 0   ? cz::audio::VolumeKey::Up
+                                           : step < 0 ? cz::audio::VolumeKey::Down
+                                                      : cz::audio::VolumeKey::Mute));
+  };
 }
 
 void Drivers::poll_sensors(hg::App& app) {
@@ -314,6 +346,7 @@ void Drivers::diag(hg::json::Value& port) {
   port.set("audio_backend", d.audio_desc);
   if (d.agc) port.set("mic_agc_gain_db", static_cast<double>(static_cast<int>(d.agc->gain_db() * 10)) / 10);
   port.set("mic", d.mic != nullptr).set("speaker", d.speaker != nullptr).set("opus", d.opus != nullptr);
+  port.set("volume_control", d.volume ? "system" : "app");
   port.set("battery", d.power ? d.power->battery_path() : std::string("none"));
   port.set("backlight", d.backlight != nullptr).set("imu", d.imu != nullptr);
   port.set("compass", d.imu && d.imu->has_mag());

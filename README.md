@@ -70,7 +70,7 @@ The settings are stored in `~/.config/hermes-gadget-cz/config.json` (`server`, `
 | F2 (Fn+2) | The app's menu |
 | F3 / F4 / F5 (Fn+3/4/5) | Hermes sessions / widgets / camera |
 | F10 / F12 (Fn+0 / Fn+P) | Screen off and on / next Hermes profile |
-| Fn+U / Fn+I, Fn+S / Fn+D, Fn+A | Brightness, volume, mute |
+| Fn+U / Fn+I, Fn+S / Fn+D, Fn+A | Brightness; device volume, mute (the launcher's volume: the setting in the app's settings list is the same one) |
 | Fn+J | Screenshot to `~/Pictures/Screenshots` |
 | Fn+H | All keys |
 

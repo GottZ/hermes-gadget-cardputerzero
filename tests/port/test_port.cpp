@@ -8,6 +8,7 @@
 #include <fstream>
 #include <thread>
 
+#include "audio/system_volume.hpp"
 #include "check.hpp"
 #include "control.hpp"
 #include "file_storage.hpp"
@@ -276,6 +277,88 @@ TEST("keys: volume and brightness keys change the settings and say so") {
   CHECK(!r.toasts.empty());
   r.tap(KEY_SYSRQ);
   CHECK_EQ(r.screenshots, 1);
+}
+
+TEST("keys: with a system volume Fn+S/D/A step it and show what it says") {
+  std::vector<int> steps;
+  czt::Rig r(nullptr, [&steps](int d) {
+    steps.push_back(d);
+    return std::string("Volume 50%");
+  });
+  r.online();
+  r.app->console("set volume 70");
+  r.tap(KEY_VOLUMEUP);
+  r.tap(KEY_VOLUMEDOWN);
+  r.tap(KEY_MUTE);
+  CHECK(steps == std::vector<int>({1, -1, 0}));
+  CHECK_EQ(r.toasts.back(), std::string("Volume 50%"));
+  // The key router leaves the core's setting to the system volume.
+  CHECK(r.app->console("get volume").find("\"value\":\"70\"") != std::string::npos);
+}
+
+namespace {
+struct SinkDouble final : cz::audio::SinkMixer {
+  cz::audio::SinkLevel level{40, false};
+  int writes = 0;
+  std::optional<cz::audio::SinkLevel> read() override { return level; }
+  bool set_percent(int p) override { level.percent = p; ++writes; return true; }
+  bool set_muted(bool m) override { level.muted = m; ++writes; return true; }
+};
+struct NullOut final : hg::AudioOut {
+  bool begin(uint32_t) override { return true; }
+  void write(const int16_t*, size_t) override {}
+  void end() override {}
+  void abort() override {}
+  bool busy() const override { return false; }
+};
+std::string core_volume(hg::App& app) {
+  const std::string r = app.console("get volume");
+  const size_t at = r.find("\"value\":\"");
+  return at == std::string::npos ? std::string() : r.substr(at + 9, r.find('"', at + 9) - at - 9);
+}
+}  // namespace
+
+TEST("system volume: keys, the core's setting and speaker.volume are one control") {
+  SinkDouble sink;
+  cz::audio::SystemVolume sv(&sink);
+  cz::audio::SystemVolumeSpeaker spk(std::make_unique<NullOut>(), sv);
+  auto key = [&sv](int d) {
+    return cz::audio::volume_notice(
+        sv.key(d > 0 ? cz::audio::VolumeKey::Up : d < 0 ? cz::audio::VolumeKey::Down : cz::audio::VolumeKey::Mute));
+  };
+  czt::Rig r(&spk, key);
+  sv.set_core_writer([&r](int p) { r.app->console("set volume " + std::to_string(p)); });
+  CHECK_EQ(sink.writes, 0);  // App::begin applied its stored 70 before the sync: not to the sink
+  sv.sync();
+  CHECK_EQ(core_volume(*r.app), std::string("40"));  // the settings list shows the system's value
+  r.online();
+  // The agent's speaker.volume sets the system volume.
+  r.server(R"({"type":"action","id":"a1","name":"speaker.volume","args":{"percent":30}})");
+  CHECK_EQ(sink.level.percent, 30);
+  CHECK_EQ(core_volume(*r.app), std::string("30"));
+  // The settings list writes the setting through the console: the system follows.
+  r.app->console("set volume 60");
+  CHECK_EQ(sink.level.percent, 60);
+  // Changed outside; a brightness key reloads the core's settings without overriding it.
+  sink.level.percent = 90;
+  const int writes = sink.writes;
+  r.tap(KEY_BRIGHTNESSDOWN);
+  CHECK_EQ(sink.writes, writes);
+  CHECK_EQ(sink.level.percent, 90);
+  // The next volume key starts from the system's value.
+  r.tap(KEY_VOLUMEDOWN);
+  CHECK_EQ(sink.level.percent, 80);
+  CHECK_EQ(r.toasts.back(), std::string("Volume 80%"));
+  CHECK_EQ(core_volume(*r.app), std::string("80"));
+  r.tap(KEY_MUTE);
+  CHECK(sink.level.muted);
+  CHECK_EQ(sink.level.percent, 80);
+  CHECK_EQ(r.toasts.back(), std::string("Muted"));
+  CHECK_EQ(core_volume(*r.app), std::string("0"));
+  r.tap(KEY_VOLUMEUP);
+  CHECK(!sink.level.muted);
+  CHECK_EQ(sink.level.percent, 90);
+  CHECK_EQ(core_volume(*r.app), std::string("90"));
 }
 
 TEST("keys: Fn+H shows the key page over the screen and any key closes it") {

@@ -22,7 +22,7 @@ It takes about ten minutes.
 | 2 | On first start | A pairing code; after `hermes gadget pair` on the host the face and "hold TAB to talk" |
 | 3 | Hold TAB, say a sentence at a normal distance, release | The listening screen while held; Hermes understood you (the transcript is right); the spoken reply is clear at the default volume. If Hermes mishears quiet speech, try `"audio": {"mic_gain": 3}` in the configuration |
 | 4 | Type a message (just start typing), Enter | Keys feel right, Shift and Sym (one tap, double tap, hold) give the characters printed on the keys; the reply streams in |
-| 5 | Fn+S / Fn+D, Fn+A | Volume steps down/up with a notice line; mute is silent |
+| 5 | Fn+S / Fn+D, Fn+A | The device volume steps down/up by 10 % with a notice line, the launcher shows the same value afterwards; mute is silent |
 | 6 | Fn+U / Fn+I | Brightness steps visibly |
 | 7 | Settings (F2): turn on face-down sleep; lay the CardputerZero on its screen, then turn it back | It goes dark and quiet face down and comes back when turned over; ask Hermes for the compass heading (sensor `heading_deg`) while it points north: about 0 |
 | 8 | Point the back at something lit, F5 | The live view is upright, not mirrored and shows the whole field; TAB takes a picture after the countdown |

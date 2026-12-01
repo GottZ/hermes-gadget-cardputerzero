@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "hg/app.hpp"
@@ -35,7 +36,9 @@ class Drivers {
   std::vector<hg::Action> actions();
 
   void start(hg::App& app);         // threads that feed the app (motion, headphone jack)
-  void tick(hg::App& app);          // camera life cycle
+  void tick(hg::App& app);          // camera life cycle, system volume changes
+  // Fn+S/D/A on the system volume (+1, -1, 0): the notice to show. Empty without a sound server.
+  std::function<std::string(int)> volume_key();
   void poll_sensors(hg::App& app);  // every 15 s: battery, temperatures, Wi-Fi
   void diag(hg::json::Value& port);
   void stop();

@@ -94,6 +94,12 @@ std::string KeyRouter::setting(const char* key) {
 }
 
 void KeyRouter::step_volume(int delta) {
+  if (hooks_.volume) {  // the system volume: the launcher's and every app's
+    const std::string notice = hooks_.volume(delta > 0 ? 1 : delta < 0 ? -1 : 0);
+    if (hooks_.toast) hooks_.toast(notice);
+    return;
+  }
+  // No sound server: the core's own volume, the gain of the app's stream.
   const std::string cur = setting("volume");
   int v = cur.empty() ? 70 : std::atoi(cur.c_str());  // hg::App's default volume
   if (delta == 0) {  // mute toggles

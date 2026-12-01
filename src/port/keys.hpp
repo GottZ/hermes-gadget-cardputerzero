@@ -45,6 +45,9 @@ struct KeyHooks {
   std::function<bool(const Key&)> modal;
   std::function<void()> app_menu;  // F2; without it F2 opens the core's settings
   std::function<bool()> has_mic;   // false: TAB explains instead of doing nothing
+  // Fn+D (+1), Fn+S (-1), Fn+A (0, mute): the system volume; returns the notice to show.
+  // Without it (no sound server: ALSA, files) the keys step the core's own volume.
+  std::function<std::string(int)> volume;
 };
 
 class KeyRouter {

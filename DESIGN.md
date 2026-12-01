@@ -99,7 +99,7 @@ CANCEL, UP, DOWN); `KeyRouter` maps the keyboard onto them and adds typing.
 | y / n, 1..6 | answer a question, pick a choice | |
 | F2, F3, F4, F5 | settings, sessions dashboard, widgets, camera | |
 | F10, F12 | screen off/on (the core's power key), next Hermes profile | |
-| Fn+U/I, Fn+A/S/D | brightness, mute/volume (the core's own settings, with a toast) | |
+| Fn+U/I, Fn+A/S/D | brightness (the core's setting); mute/volume of the device, the same one the launcher sets (with a toast) | one volume for the whole device |
 | Fn+J | screenshot to ~/Pictures/Screenshots | the store's key guide |
 | Fn+H / F1 | key page | the store's key guide |
 
@@ -145,6 +145,13 @@ reserve a long ESC.
   as the store icon has been cleared with the rights holder (store-submission/README.md).
 - Audio goes through PulseAudio (PipeWire), as every store app does; ALSA is a
   configuration option.
+- One volume: the device's. Fn+S/D/A step and mute the sound server's default sink as
+  the launcher does (10 % steps from the level rounded to 10, a step unmutes), the
+  core's volume setting and the agent's `speaker.volume` read and write the same sink
+  (`src/audio/system_volume.hpp`: 0 % there is mute; a reload of the core's settings
+  never overrides the system's value), and the app's own stream stays at 100 %. With
+  ALSA or without a sound server the keys fall back to the core's own volume, or say
+  "No audio device".
 - Wi-Fi setup, tailnet and Bluetooth stay with the OS (NetworkManager, tailscale,
   BlueZ); the app reports the Wi-Fi it is on.
 - No autostart and no background service: the launcher starts the app; when it is

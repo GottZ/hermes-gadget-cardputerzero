@@ -9,6 +9,7 @@ add_library(cz_audio STATIC
   capture_engine.cpp
   wav_io.cpp
   wav_file_audio.cpp
+  system_volume.cpp
 )
 target_include_directories(cz_audio
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..
@@ -34,7 +35,7 @@ if(CZ_WITH_PULSE)
   if(NOT PULSE_FOUND)
     message(FATAL_ERROR "CZ_WITH_PULSE is ON but libpulse (pkg-config libpulse) is missing")
   endif()
-  target_sources(cz_audio PRIVATE pulse_audio.cpp)
+  target_sources(cz_audio PRIVATE pulse_audio.cpp pulse_sink_mixer.cpp)
   target_link_libraries(cz_audio PRIVATE PkgConfig::PULSE)
   target_compile_definitions(cz_audio PUBLIC CZ_AUDIO_HAVE_PULSE=1)
 endif()

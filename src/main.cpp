@@ -71,7 +71,7 @@ const char* kHelp =
     "F10 (Fn+0)\tscreen off / on\n"
     "F12 (Fn+P)\tnext Hermes profile\n"
     "Fn+U / Fn+I\tbrightness\n"
-    "Fn+S / Fn+D\tvolume, Fn+A mute\n"
+    "Fn+S / Fn+D\tdevice volume, Fn+A mute\n"
     "Fn+J\tscreenshot\n"
     "Fn+H\tthis page";
 
@@ -489,6 +489,9 @@ int main(int argc, char** argv) {
   };
   hooks.app_menu = open_menu;
   hooks.has_mic = [&hal] { return hal.mic != nullptr; };
+  // Fn+S/D/A: the device's (the sound server's) volume, as in the launcher.
+  hooks.volume = drv.volume_key();
+  if (!hooks.volume && !hal.speaker) hooks.volume = [](int) { return std::string("No audio device"); };
   cz::KeyRouter keys(app, overlay, hooks);
   cz::EvdevReader keyboard(
       [&](const std::string&, cz::InputEvent ev) { loop.post([&keys, ev] { keys.on_event(ev); }); },
