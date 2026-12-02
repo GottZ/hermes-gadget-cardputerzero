@@ -1,9 +1,8 @@
 # Hermes Gadget for the M5Stack CardputerZero: a native Linux port of the
 # Hermes Gadget SDK's portable device core (third_party/hermes-gadget-sdk,
-# pinned as a git submodule). The submodule is never changed; the core is built
-# from a copy in the build tree that carries this port's patches
-# (patches/sdk/core, cmake/StageSdk.cmake). Everything under src/ is the
-# CardputerZero port (HAL drivers, input, packaging glue).
+# pinned as a git submodule). The core is built from the submodule as it is.
+# Everything under src/ is the CardputerZero port (HAL drivers, input,
+# packaging glue).
 #
 # The program holds the app twice, once per line pitch (DESIGN.md, "Two line
 # pitches"): with the core's 5x7 font and 9 px lines, and with its 12x12 font for
@@ -12,7 +11,7 @@
 # object whose only global symbol is its entry; src/launcher.cpp starts the one the
 # language needs.
 cmake_minimum_required(VERSION 3.16)
-project(hermes_gadget_cardputerzero VERSION 0.1.4 LANGUAGES C CXX)
+project(hermes_gadget_cardputerzero VERSION 0.1.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,19 +30,17 @@ if(NOT EXISTS ${HG_SDK_DIR}/firmware/core/CMakeLists.txt)
   message(FATAL_ERROR "The Hermes Gadget SDK is missing: run `git submodule update --init`")
 endif()
 
-# The SDK's portable core with the port's patches: hg_core (9 px lines) and
-# hg_core_wide (the 12x12 font, 13 px lines). hg_core offers Chinese and Japanese
-# although it cannot draw them: choosing one restarts the app in the other build.
+# The SDK's portable core, unchanged: hg_core (9 px lines) and hg_core_wide (the
+# 12x12 font, 13 px lines). hg_core offers Chinese and Japanese although it cannot
+# draw them (HG_I18N_OFFER_ALL): choosing one restarts the app in the other build.
 # Without this, GCC marks the statics of inline functions and templates "unique": a binding
 # the dynamic linker merges across the whole process and objcopy does not make local, so the
 # two builds below would define them twice. As weak symbols they become local like the rest.
 add_compile_options(-fno-gnu-unique)
 
-include(cmake/StageSdk.cmake)
-cz_stage_sdk(${HG_SDK_DIR} CZ_CORE_SRC)
-set(HG_CORE_INCLUDE ${CZ_CORE_SRC}/include)
+set(HG_CORE_INCLUDE ${HG_SDK_DIR}/firmware/core/include)
 set(HG_CJK_FONT OFF CACHE BOOL "hg_core has the 5x7 font only; hg_core_wide is built beside it" FORCE)
-add_subdirectory(${CZ_CORE_SRC} ${CMAKE_BINARY_DIR}/hg_core)
+add_subdirectory(${HG_SDK_DIR}/firmware/core ${CMAKE_BINARY_DIR}/hg_core)
 target_compile_definitions(hg_core PRIVATE HG_I18N_OFFER_ALL=1)
 hg_core_library(hg_core_wide ON)
 

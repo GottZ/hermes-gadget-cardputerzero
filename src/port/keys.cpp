@@ -162,7 +162,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
       return;
     }
     if (composing) return;  // a draft stays open; TAB does nothing over it
-    if (hooks_.has_mic && !hooks_.has_mic()) {
+    if (hooks_.has_mic && !hooks_.has_mic() && !talk_selects()) {
       if (hooks_.toast) hooks_.toast(tr(Str::NoMicrophone));
       return;
     }
@@ -276,7 +276,12 @@ void KeyRouter::press(uint16_t code, bool repeat) {
       else app_.open_camera();
       return;
     case KEY_F10: app_.on_power_key(); return;
-    case KEY_F12: app_.next_agent_profile(); return;
+    case KEY_F12:
+      // The profile grid, as the settings' "Hermes profile" row opens it on this board: the
+      // arrows move its highlight, Enter or TAB picks, ESC (or F12 again) closes it.
+      if (app_.profile_picker_open()) pulse(hg::Button::Cancel);
+      else app_.open_profile_picker();
+      return;
     case KEY_BRIGHTNESSUP: return step_brightness(10);
     case KEY_BRIGHTNESSDOWN: return step_brightness(-10);
     case KEY_VOLUMEUP: return step_volume(10);
@@ -384,6 +389,15 @@ void KeyRouter::menu_return(MenuChild child) {
   if (hooks_.menu_back) hooks_.menu_back();
 }
 
+// Whether TALK selects or answers on what is on screen instead of recording: the settings,
+// the profile grid, a question or a choice, the camera (it takes a photo). There TAB works
+// without a microphone too.
+bool KeyRouter::talk_selects() const {
+  if (app_.settings_open() || app_.profile_picker_open() || app_.camera_open()) return true;
+  const auto s = app_.screen();
+  return s == hg::Screen::Prompt || s == hg::Screen::Choice;
+}
+
 // Whether the core's CANCEL goes back from what is on screen. On the home screen and the
 // screens of the connection it would open the sessions instead, or in interpreter mode change
 // who speaks next (both also on F3); back() lets the home screen keep it, see there.
@@ -402,9 +416,9 @@ bool KeyRouter::cancel_goes_back() const {
   }
 }
 
-// ESC is "back" on every screen. The core, made for boards with few buttons, gives CANCEL other
-// meanings in places: in the settings it steps down the list, on the home screen it opens the
-// sessions. Those places get their way back here; everywhere else CANCEL already is it.
+// ESC is "back" on every screen. On this board CANCEL is the core's back key in the settings
+// too (DeviceProfile::cancel_back). The core still gives it another meaning on the home screen
+// (the sessions) and after a held recording; those places are handled here.
 void KeyRouter::back() {
   const bool had_toast = ov_.toast_showing();
   ov_.end_toast();
@@ -417,14 +431,11 @@ void KeyRouter::back() {
   if (app_.wifi_setup_open() || app_.phone_pairing_open()) return pulse(hg::Button::Cancel);
   if (app_.wake_display()) return;  // a dark screen only lights
   if (app_.settings_open()) {
-    if (!app_.settings_list_live()) {
-      // A hardware check runs: CANCEL ends it and moves to the next row, UP comes back.
-      pulse(hg::Button::Cancel);
-      pulse(hg::Button::Up);
-      return;
-    }
-    app_.close_settings();  // what the core's power key does there ("Back")
-    return menu_return(MenuChild::Settings);
+    // The core's back key there: it ends a hardware check that runs ("Check stopped", the row
+    // stays), or else leaves the settings, back to the app menu when that opened them.
+    pulse(hg::Button::Cancel);
+    if (!app_.settings_open()) menu_return(MenuChild::Settings);
+    return;
   }
   // A battery or charging notice over the screen: ESC closes the notice, not what is under it.
   if (app_.battery_alert() || app_.charging_notice() || app_.charged_notice()) {

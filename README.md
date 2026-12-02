@@ -112,10 +112,18 @@ explained: **Fn+H for hotkeys**.
 | Ctrl+N | New conversation |
 | F2 (Fn+2) | The app's menu |
 | F3 / F4 / F5 (Fn+3/4/5) | Hermes sessions / widgets / camera (TAB takes a photo; Enter sends it to Hermes with a question you type or, holding TAB, speak) |
-| F10 / F12 (Fn+0 / Fn+P) | Screen off and on / next Hermes profile |
+| F10 / F12 (Fn+0 / Fn+P) | Screen off and on / the Hermes profiles: arrows move, Enter or TAB picks, ESC closes |
 | Fn+U / Fn+I, Fn+S / Fn+D, Fn+A | Brightness; device volume, mute (the launcher's volume: the setting in the app's settings list is the same one) |
 | Fn+J | Screenshot to `~/Pictures/Screenshots` |
 | Fn+H | All keys |
+
+F12 opens the grid of Hermes profiles at the one in use (the settings' *Hermes profile* row
+opens the same grid). With colour faces, each profile shows its picture there, as Hermes
+sends it.
+
+![The profile grid](docs/screenshots/languages/en-profile-grid.png)
+
+*From the end-to-end run on a PC: "Ops" highlighted, with its picture from Hermes.*
 
 ## Build
 
@@ -136,11 +144,10 @@ qemu or on a CardputerZero: [tests/e2e/README.md](tests/e2e/README.md).
 ## How it is built
 
 The SDK is a git submodule at a pinned commit. Its portable core (`firmware/core`) is
-compiled from a copy in the build tree that carries three patches of this port
-([patches/sdk](patches/sdk/README.md): German, Chinese and Japanese, the Japanese glyphs
-the SDK's font lacks, and text centred on its rows with that font); the submodule itself
-is never changed. The program holds the app twice, once per line pitch, and starts the one
-the language needs. Around the core, this repository adds a native Linux port: the panel
+compiled from it unchanged; what this port needed from the SDK is merged there
+([upstream/README.md](upstream/README.md)). The program holds the app twice, once per line
+pitch (the 12x12 font for Chinese and Japanese needs taller lines), and starts the one the
+language needs. Around the core, this repository adds a native Linux port: the panel
 through its fbdev emulation, the keyboard through evdev, PulseAudio (PipeWire) for the
 microphone and speaker with an automatic gain for the CardputerZero's quiet capture
 path, Opus for replies, the battery gauge, backlight, IMU, headphone jack, infrared and
@@ -153,9 +160,10 @@ lists the device facts it relies on.
 [docs/coverage.md](docs/coverage.md) maps every interface of the SDK's hardware layer,
 every protocol message and every SDK feature to where the app covers it and how it was
 checked: on a real CardputerZero (machine-checked), on arm64 under qemu, on a PC, or
-only read. Not covered: the profile grid and profile thumbnails (touchscreen-only in the
-SDK), Wi-Fi setup, tailnet and Bluetooth (the operating system does those), touch and
-round-screen features.
+only read. Not covered: Wi-Fi setup, tailnet and Bluetooth (the operating system does
+those), touch and round-screen features. 0.1.5 (the SDK at its merged state, the profile
+grid, the new ESC handling, both update formats) has run on a PC and under qemu, not yet on
+a device.
 
 Not checked on a device by machine, so far: sound quality and loudness as a person
 hears it; the camera's picture (the lens lay on a table); whether infrared light leaves

@@ -151,6 +151,12 @@ class Recorder(EchoBrain):
             return None
         return face_mod.for_profile(self.face_home, colour_px=session.face_px, frames=session.face_frames)
 
+    async def thumb(self, session, profile):
+        # The profile grid's picture of "ops", from the same avatar (caps.faces.thumbs).
+        if self.face_home is None or profile != "ops" or not getattr(session, "thumb_px", 0):
+            return None
+        return face_mod.thumb_for_profile(self.face_home, px=session.thumb_px)
+
 
 # --- targets ---------------------------------------------------------------------
 
@@ -447,6 +453,8 @@ async def scenario(run: Run, args) -> None:
         assert not missing, f"hello lacks {missing}"
         assert "opus" in caps["speaker"].get("formats", []), "no opus in speaker formats"
         assert caps["display"]["width"] == 320 and caps["display"]["height"] == 170
+        # The profile grid on the keys brings its pictures (SDK #350): the device asks for them.
+        assert isinstance(caps["faces"], dict) and caps["faces"].get("thumbs", 0) >= 32, caps["faces"]
         return f"inputs={caps['inputs']} speaker={caps['speaker']} faces={caps['faces']} actions={s.action_names()}"
 
     async def typed_message():
@@ -594,7 +602,7 @@ async def scenario(run: Run, args) -> None:
                                                             charset=s.charset, cols=s.display.get("text_cols"),
                                                             version=s.dashboard_version))
         await asyncio.sleep(0.3)
-        await run.key("F3")  # ESC is back: on the home screen it opens nothing
+        await run.key("F3")  # the sessions (ESC on the home screen opens them too, as its hint says)
         await run.wait_screen("dashboard")
         await run.shot("dashboard")
         await run.key("ESC")
@@ -638,19 +646,39 @@ async def scenario(run: Run, args) -> None:
         await run.shot("help")
         await run.key("ESC")
 
+    def avatar_blue(shot: Path) -> int:
+        from PIL import Image
+        return sum(1 for p in Image.open(shot).convert("RGB").getdata()
+                   if abs(p[0] - 70) < 24 and abs(p[1] - 120) < 24 and abs(p[2] - 210) < 24)
+
     async def profiles_and_face():
         s = run.session()
-        await run.key("F12")  # next profile: asks the host for "ops"
+        # F12 opens the core's profile grid at the profile in use; "ops" has a picture (its thumbnail).
+        await run.until(lambda: "ops" in run.session().thumb_hashes, timeout=15, what="the thumbnail of ops sent")
+        await run.key("F12")
+        await run.wait_screen("profiles")
+        await run.key("ESC")  # closes it, nothing asked
+        await run.wait_screen("ready")
+        await run.key("F12")
+        await run.wait_screen("profiles")
+        await run.key("DOWN")  # the highlight to "ops"
+        await asyncio.sleep(0.4)
+        grid = await run.shot("profile-grid")
+        thumb_blue = avatar_blue(grid)
+        assert thumb_blue > 300, f"the thumbnail of ops is not in the grid ({thumb_blue} avatar-blue pixels)"
+        await run.key("ENTER")  # asks the host for "ops"
         await run.until(lambda: run.status().get("profile") == "ops", what="the profile switch")
         await asyncio.sleep(21)  # the reply text lingers 20 s before the face comes back
         shot = await run.shot("profile-ops-face")
-        from PIL import Image
-        blue = sum(1 for p in Image.open(shot).convert("RGB").getdata()
-                   if abs(p[0] - 70) < 24 and abs(p[1] - 120) < 24 and abs(p[2] - 210) < 24)
+        blue = avatar_blue(shot)
         assert blue > 300, f"the profile's colour face is not on screen ({blue} avatar-blue pixels)"
-        await run.key("F12")
+        await run.key("F12")  # the grid again, at "ops"; UP to the default, TAB picks
+        await run.wait_screen("profiles")
+        await run.key("UP")
+        await run.key("TAB")
         await run.until(lambda: run.status().get("profile") == "default", what="back to default")
-        return f"face px {s.face_px}, frames {s.face_frames}, {blue} avatar-blue pixels on screen"
+        return (f"face px {s.face_px}, frames {s.face_frames}, thumbs {s.thumb_px} px; {thumb_blue} avatar-blue "
+                f"pixels in the grid, {blue} on the face")
 
     async def interpreter():
         s = run.session()

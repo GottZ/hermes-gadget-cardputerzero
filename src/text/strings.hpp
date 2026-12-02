@@ -73,7 +73,7 @@ namespace cz {
                            "\tEnter sends it with a question\n" \
                            "\t(type it, or hold Tab and speak)\n" \
                            "F10 (Fn+0)\tscreen off / on\n" \
-                           "F12 (Fn+P)\tnext Hermes profile\n" \
+                           "F12 (Fn+P)\tHermes profiles\n" \
                            "Fn+U / Fn+I\tbrightness\n" \
                            "Fn+S / Fn+D\tdevice volume, Fn+A mute\n" \
                            "Fn+J\tscreenshot\n" \

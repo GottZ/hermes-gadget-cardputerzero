@@ -35,7 +35,7 @@ const StrEntry kStringsDe[] = {
     {Str::NotConnected, "Nicht verbunden"},
     {Str::ScreenshotSaved, "Bildschirmfoto gespeichert"},
     {Str::ScreenshotFailed, "Bildschirmfoto fehlgeschlagen"},
-    {Str::StuckHint, "F2: Hermes-Verbindung und Einstellungen"},
+    {Str::StuckHint, "F2: Hermes-Verbindung und Optionen"},
     {Str::NoNetwork, "Kein Netz: WLAN in den Einstellungen verbinden"},
     // The key page
     {Str::KeysTitle, "Tasten"},
@@ -52,14 +52,14 @@ const StrEntry kStringsDe[] = {
                     "y / n\tFrage beantworten (ja / nein)\n"
                     "1..6\tAntwort wählen\n"
                     "Ctrl+N\tneue Sitzung\n"
-                    "F2 (Fn+2)\tMenü: Verbindung, Einstellungen\n"
+                    "F2 (Fn+2)\tMenü: Verbindung, Optionen\n"
                     "F3 (Fn+3)\tHermes-Sitzungen\n"
                     "F4 (Fn+4)\tWidgets\n"
                     "F5 (Fn+5)\tKamera: Tab nimmt ein Foto auf,\n"
                     "\tEnter sendet es mit einer Frage\n"
                     "\t(tippen, oder Tab halten: sprechen)\n"
                     "F10 (Fn+0)\tBildschirm aus / an\n"
-                    "F12 (Fn+P)\tnächstes Hermes-Profil\n"
+                    "F12 (Fn+P)\tHermes-Profile\n"
                     "Fn+U / Fn+I\tHelligkeit\n"
                     "Fn+S / Fn+D\tLautstärke, Fn+A stumm\n"
                     "Fn+J\tBildschirmfoto\n"
@@ -67,7 +67,7 @@ const StrEntry kStringsDe[] = {
     // The app's menu
     {Str::MenuConnection, "Hermes-Verbindung"},
     {Str::MenuNotSet, "nicht eingerichtet"},
-    {Str::MenuSettings, "Geräte-Einstellungen"},
+    {Str::MenuSettings, "Geräte-Optionen"},
     {Str::MenuSettingsDetail, "Lautstärke, Bildschirm, Sprechmodus, Tests"},
     {Str::MenuForget, "Kopplung vergessen"},
     {Str::MenuForgetDetail, "mit neuem Code erneut koppeln"},

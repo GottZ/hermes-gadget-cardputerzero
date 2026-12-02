@@ -14,6 +14,7 @@
 #include "hg/json.hpp"
 #include "keys.hpp"
 #include "overlay.hpp"
+#include "profile.hpp"
 
 namespace czt {
 
@@ -68,7 +69,7 @@ struct FakeSys : hg::System, hg::Transport, hg::Storage {
   }
 };
 
-// The app on a CardputerZero-shaped profile, online and paired.
+// The app on the CardputerZero's own profile (src/port/profile.hpp), online and paired.
 struct Rig {
   FakeSys sys;
   FakeMic mic;
@@ -79,6 +80,8 @@ struct Rig {
   std::unique_ptr<cz::KeyRouter> keys;
   std::vector<std::string> toasts;
   int screenshots = 0;
+  bool mic_present = true;  // KeyHooks::has_mic
+  int menu_backs = 0;       // KeyHooks::menu_back: ESC went back to the app menu
 
   uint8_t backlight = 100;
   // speaker: the core's AudioOut (none by default); volume: KeyHooks::volume (the system volume).
@@ -91,13 +94,9 @@ struct Rig {
     hal.display = &overlay;
     hal.mic = &mic;
     hal.speaker = speaker;
-    hg::DeviceProfile p;
+    hg::DeviceProfile p = cz::device_profile();
     p.board = "cardputer-zero";
     p.firmware = "0.1.0-test";
-    p.has_cancel_button = true;
-    p.has_scroll_buttons = true;
-    p.talk_label = "TAB";
-    p.cancel_label = "ESC";
     p.default_server_url = "ws://127.0.0.1:1/gadget";
     app = std::make_unique<hg::App>(hal, p);
     cz::KeyHooks hooks;
@@ -105,6 +104,8 @@ struct Rig {
     hooks.toast = [this](const std::string& t) { toasts.push_back(t); };
     hooks.screenshot = [this] { ++screenshots; };
     hooks.help_text = [] { return std::string("Keys\nTAB\ttalk"); };
+    hooks.has_mic = [this] { return mic_present; };
+    hooks.menu_back = [this] { ++menu_backs; };
     hooks.volume = std::move(volume);
     keys = std::make_unique<cz::KeyRouter>(*app, overlay, hooks);
     app->begin();
@@ -121,12 +122,13 @@ struct Rig {
 
   void server(const std::string& json) { app->on_transport_text(json); }
 
-  void online() {
+  // `welcome_extra`: more fields of the welcome, such as the profiles Hermes offers.
+  void online(const std::string& welcome_extra = "") {
     app->on_network(true, "test");
     advance(3000);
     app->on_transport_open();
     server(R"({"type":"challenge","nonce":"AAAAAAAAAAAAAAAAAAAAAA==","enrolled":false})");
-    server(R"({"type":"welcome","session":"s1","paired":true,"heartbeat_s":20,"proto":1})");
+    server(R"({"type":"welcome","session":"s1","paired":true,"heartbeat_s":20,"proto":1)" + welcome_extra + "}");
     advance(100);
   }
 

@@ -141,3 +141,18 @@ TEST("wide golden: the start hint beside the core's hint in Japanese") {
   CHECK(golden(r, "wide-start-hint-ja"));
   cz::set_language(Lang::En);
 }
+
+TEST("wide golden: the profile grid on the keys in Japanese") {
+  czt::Rig r;
+  r.online(R"(,"profile":"default","profiles":[{"id":"default","name":"Hermes"},{"id":"ops","name":"Ops"},)"
+           R"({"id":"home","name":"Home"}])");
+  speak(r, Lang::Ja);
+  r.tap(KEY_F12);
+  CHECK(r.app->profile_picker_open());
+  r.tap(KEY_DOWN);
+  r.advance(100);
+  CHECK(golden(r, "wide-profile-grid-ja"));
+  r.tap(KEY_ESC);
+  CHECK(!r.app->profile_picker_open());
+  cz::set_language(Lang::En);
+}

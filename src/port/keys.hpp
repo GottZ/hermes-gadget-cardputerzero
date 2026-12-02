@@ -8,18 +8,23 @@
 // for the app (DESIGN.md, "Keys"):
 //
 //   TAB (held)        TALK: hold to talk, release to send (M5Stack reserves a long
-//                     TAB press for voice input); also Space when no message is open
+//                     TAB press for voice input); also Space when no message is open. Where
+//                     TALK selects (settings, profile grid, a question, the camera) it selects
 //   letters, digits   open the composer and type; Enter sends, Esc closes
 //   ESC (short)       back: closes what is open, leaves the settings (ends a check running
-//                     in them first), discards a recording, stops a turn, answers no; on the
-//                     home screen nothing. A long ESC belongs to the launcher (it ends the app),
-//                     so ESC never reaches the core as a hold
+//                     in them first: the core's back key there, DeviceProfile::cancel_back),
+//                     discards a recording, stops a turn, answers no; on the home screen the
+//                     sessions, as its hint says. A long ESC belongs to the launcher (it ends
+//                     the app), so ESC never reaches the core as a hold, and the core has no
+//                     CANCEL hold on this board (DeviceProfile::cancel_hold)
 //   Backspace         erases in a text; on the core's screens and the key page ESC
-//   arrows, F/Z/X/C   UP / DOWN (F/Z/X/C only where nothing can be typed)
+//   arrows, F/Z/X/C   UP / DOWN (F/Z/X/C only where nothing can be typed); on the profile grid
+//                     each moves the highlight one cell
 //   y / n, 1..6       answer a question / pick a choice
 //   Ctrl+N            new session;  Fn+H (F1) key help;  F2 settings;  F3 sessions;
 //   F4 widgets;  F5 camera (TAB takes a photo; Enter on the photo asks for a question about
-//   it, typed and sent with Enter or spoken while TAB is held, and sends both to Hermes);  F10 screen off/on;  F12 next Hermes profile;
+//   it, typed and sent with Enter or spoken while TAB is held, and sends both to Hermes);
+//   F10 screen off/on;  F12 the Hermes profiles (the core's grid: Enter or TAB picks, ESC closes);
 //   Fn+U/I brightness;  Fn+A/S/D mute and volume;  Fn+Q stops playback;  Fn+J screenshot
 #pragma once
 
@@ -101,6 +106,7 @@ class KeyRouter {
   void release(uint16_t code);
   void back();  // ESC short, Backspace outside a text, Ctrl+C
   bool cancel_goes_back() const;
+  bool talk_selects() const;
   void menu_return(MenuChild child);
   void pulse(hg::Button b);
   void scroll(int dir, int times = 1);

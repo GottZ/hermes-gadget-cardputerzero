@@ -65,7 +65,7 @@ const StrEntry kStringsJa[] = {
                     "\tEnter で質問と一緒に送信\n"
                     "\t(入力、または Tab 長押しで話す)\n"
                     "F10 (Fn+0)\t画面オフ / オン\n"
-                    "F12 (Fn+P)\t次の Hermes プロファイル\n"
+                    "F12 (Fn+P)\tHermes のプロファイル\n"
                     "Fn+U / Fn+I\t明るさ\n"
                     "Fn+S / Fn+D\t本機の音量、Fn+A でミュート\n"
                     "Fn+J\tスクリーンショット\n"

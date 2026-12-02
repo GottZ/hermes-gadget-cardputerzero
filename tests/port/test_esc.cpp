@@ -1,7 +1,7 @@
 // ESC is "back" on every screen of the core: it leaves the settings or ends a check running
 // in them, closes what is open, discards a recording, stops a turn and answers a question no.
-// Where there is nothing to go back to (the home screen) it opens nothing. Backspace outside the
-// composer is the same key. The row a list is on never moves.
+// On the home screen it opens the sessions, as the core's hint there says. Backspace outside the
+// composer is the same key. The row a list is on never moves. A held ESC is the launcher's.
 #include <linux/input-event-codes.h>
 
 #include <functional>
@@ -204,4 +204,66 @@ TEST("esc: widgets, cards and the key page close") {
   r.tap(KEY_ESC);
   CHECK(!r.overlay.help_open());
   CHECK(r.app->screen() == hg::Screen::Ready);
+}
+
+TEST("esc: a held ESC is the launcher's; neither it nor the core's own held CANCEL starts a session") {
+  czt::Rig r;
+  r.online();
+  r.server(kDashboard);
+  r.advance(50);
+  const size_t before = r.sys.count("session.new");
+  r.tap(KEY_ESC, 3200);  // the launcher ends the app at 3 s
+  CHECK_EQ(r.sys.count("session.new"), before);
+  CHECK(r.app->screen() == hg::Screen::Ready);  // and the key did nothing in the app
+  // A CANCEL held in the core itself, as the control socket's `press cancel` holds it: the
+  // device's profile has no CANCEL hold (DeviceProfile::cancel_hold).
+  r.app->on_button(hg::Button::Cancel, true);
+  r.advance(3200);
+  CHECK_EQ(r.sys.count("session.new"), before);
+  r.app->on_button(hg::Button::Cancel, false);
+  r.advance(50);
+  CHECK_EQ(r.sys.count("session.new"), before);
+  // Interpreter mode is not left by a hold either.
+  r.server(R"({"type":"interpret","on":true,"label":"ES > EN"})");
+  r.advance(50);
+  CHECK(r.app->status_json().find("\"interpret\":\"ES > EN\"") != std::string::npos);
+  r.app->on_button(hg::Button::Cancel, true);
+  r.advance(3200);
+  CHECK(r.app->status_json().find("\"interpret\":\"ES > EN\"") != std::string::npos);
+  r.app->on_button(hg::Button::Cancel, false);
+  r.advance(50);
+  CHECK_EQ(r.sys.count("session.new"), before);
+  r.server(R"({"type":"interpret","on":false})");
+  r.advance(50);
+  // Ctrl+N is the way to a new session.
+  r.key(KEY_LEFTCTRL, 1);
+  r.tap(KEY_N);
+  r.key(KEY_LEFTCTRL, 0);
+  CHECK_EQ(r.sys.count("session.new"), before + 1);
+}
+
+TEST("esc: in the settings ESC is the core's back key, and their hint says so") {
+  czt::Rig r;
+  r.online();
+  r.tap(KEY_F2);  // the rig has no app menu: F2 opens the core's settings
+  CHECK(r.app->settings_open());
+  CHECK_EQ(r.app->model().hint, std::string("TAB: change | ESC: back"));
+  CHECK(settings_to(r, Msg::InputCheck));
+  const int row = r.app->model().settings_sel;
+  r.tap(KEY_ENTER);
+  CHECK(!r.app->settings_list_live());
+  r.tap(KEY_ESC);  // ends the check: the core says so, and the row stays
+  CHECK(r.app->settings_list_live());
+  CHECK_EQ(r.app->model().settings_sel, row);
+  CHECK(r.app->model().body.find(hg::i18n::english(Msg::CheckStopped)) != std::string::npos);
+  r.tap(KEY_ESC);
+  CHECK(!r.app->settings_open());
+  CHECK_EQ(r.menu_backs, 0);  // not opened from the app menu: home
+  // Opened from the app menu (F2 there), ESC goes back to the menu.
+  CHECK(r.app->open_settings());
+  r.keys->opened_from_menu();
+  r.tap(KEY_DOWN);
+  r.tap(KEY_ESC);
+  CHECK(!r.app->settings_open());
+  CHECK_EQ(r.menu_backs, 1);
 }

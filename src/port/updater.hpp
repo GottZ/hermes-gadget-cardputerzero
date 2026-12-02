@@ -1,13 +1,21 @@
 // Updates over the Hermes connection (`hermes gadget update`, protocol
 // "Firmware updates"), for a Linux app instead of an ESP32 flash slot.
 //
-// The image is an envelope the unchanged Hermes plugin accepts as a firmware
-// image (plugin/ota.py checks an ESP32 image header, the app description
-// with project "hermes_gadget", and an HGBOARD= tag), carrying the new app
-// binary as its payload. The core authorizes and checks it as for any board
-// (the host's MAC over nonce, SHA-256 and size); this updater checks the
-// envelope, the board tag and that the payload is an executable for this CPU,
-// then keeps it as a slot under the app's own data directory. The packaged
+// The image carries the new app binary as its payload, in one of two formats:
+//
+//  - the envelope: an ESP32 image header with the app description (project
+//    "hermes_gadget", the version) and an HGBOARD= tag, which every released
+//    Hermes plugin accepts as firmware (plugin/ota.py up to SDK 0.6.0 knows
+//    nothing else). tools/make-update.py writes it by default.
+//  - HGIMG1, the SDK's format for devices that are not ESP32s (SDK #349,
+//    docs/protocol.md "Update images"): "HGIMG1\0\0", the version in 32 bytes,
+//    the board in 64, the payload length as u32 LE, the payload. Plugins from
+//    the SDK release after 0.6.0 on take it; make-update.py --format hgimg1.
+//
+// The core authorizes and checks either as for any board (the host's MAC over
+// nonce, SHA-256 and size); this updater reads the header as the plugin does,
+// checks the board and that the payload is an executable for this CPU, then
+// keeps the payload as a slot under the app's own data directory. The packaged
 // binary (/usr/bin, owned by the package manager) is never touched.
 //
 // At start the packaged binary runs a newer confirmed slot, or a new slot on
@@ -34,6 +42,14 @@ struct Envelope {
 std::vector<uint8_t> make_envelope(const std::string& version, const std::string& board,
                                    const std::vector<uint8_t>& payload);
 bool parse_envelope(const std::vector<uint8_t>& image, Envelope& out, std::string& error);
+// Builds and parses an HGIMG1 image (make-update.py --format hgimg1 and the SDK's
+// `hermes-gadget pack-update` build the same bytes). make_hgimg1 returns nothing for a
+// version or board the format cannot carry (empty, too long, a zero byte in it).
+std::vector<uint8_t> make_hgimg1(const std::string& version, const std::string& board,
+                                 const std::vector<uint8_t>& payload);
+bool parse_hgimg1(const std::vector<uint8_t>& image, Envelope& out, std::string& error);
+// Either format, told apart by HGIMG1's magic.
+bool parse_image(const std::vector<uint8_t>& image, Envelope& out, std::string& error);
 // Whether `elf` is an ELF executable for the CPU this program runs on.
 bool elf_for_this_cpu(const std::vector<uint8_t>& elf, std::string& error);
 // Dotted numeric versions: true when a > b ("0.1.10" > "0.1.9").

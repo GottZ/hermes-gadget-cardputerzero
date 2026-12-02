@@ -65,7 +65,7 @@ const StrEntry kStringsZh[] = {
                     "\tEnter 连同问题发送照片\n"
                     "\t（输入问题，或按住 Tab 说话）\n"
                     "F10 (Fn+0)\t熄屏 / 亮屏\n"
-                    "F12 (Fn+P)\t下一个 Hermes 角色\n"
+                    "F12 (Fn+P)\tHermes 角色\n"
                     "Fn+U / Fn+I\t亮度\n"
                     "Fn+S / Fn+D\t设备音量，Fn+A 静音\n"
                     "Fn+J\t截图\n"

@@ -24,6 +24,12 @@ constexpr char kProject[] = "hermes_gadget";
 constexpr char kBoardTag[] = "HGBOARD=";
 constexpr char kPayloadTag[] = "CZPAYLOAD1";
 
+// HGIMG1 (the SDK's docs/protocol.md, "Update images"; plugin/ota.py HGIMG_HEADER "<8s32s64sI").
+constexpr uint8_t kHgimgMagic[8] = {'H', 'G', 'I', 'M', 'G', '1', 0, 0};
+constexpr size_t kHgimgVersionAt = 8, kHgimgVersionBytes = 32;
+constexpr size_t kHgimgBoardAt = 40, kHgimgBoardBytes = 64;
+constexpr size_t kHgimgLengthAt = 104, kHgimgHeaderBytes = 108;
+
 void put_u32(std::vector<uint8_t>& v, size_t at, uint32_t x) {
   for (int i = 0; i < 4; ++i) v[at + i] = static_cast<uint8_t>(x >> (8 * i));
 }
@@ -36,6 +42,68 @@ std::string cstr(const std::vector<uint8_t>& v, size_t at, size_t max) {
   std::string s;
   for (size_t i = at; i < v.size() && i < at + max && v[i]; ++i) s.push_back(static_cast<char>(v[i]));
   return s;
+}
+
+// Well-formed UTF-8, as Python's bytes.decode("utf-8") takes it: no overlong forms, no
+// surrogates, nothing past U+10FFFF.
+bool valid_utf8(const std::string& s) {
+  const auto* p = reinterpret_cast<const unsigned char*>(s.data());
+  const size_t n = s.size();
+  for (size_t i = 0; i < n;) {
+    const unsigned c = p[i];
+    size_t more = 0;
+    unsigned lo = 0x80, hi = 0xBF;  // the allowed range of the first continuation byte
+    if (c < 0x80) {
+      ++i;
+      continue;
+    } else if (c >= 0xC2 && c <= 0xDF) {
+      more = 1;
+    } else if (c >= 0xE0 && c <= 0xEF) {
+      more = 2;
+      if (c == 0xE0) lo = 0xA0;
+      if (c == 0xED) hi = 0x9F;
+    } else if (c >= 0xF0 && c <= 0xF4) {
+      more = 3;
+      if (c == 0xF0) lo = 0x90;
+      if (c == 0xF4) hi = 0x8F;
+    } else {
+      return false;
+    }
+    if (i + more >= n) return false;  // cut off
+    if (p[i + 1] < lo || p[i + 1] > hi) return false;
+    for (size_t k = 2; k <= more; ++k)
+      if (p[i + k] < 0x80 || p[i + k] > 0xBF) return false;
+    i += more + 1;
+  }
+  return true;
+}
+
+// A text field of an HGIMG1 header, read as the plugin reads it (plugin/ota.py, _hgimg_text):
+// UTF-8, then a zero byte, and only zero bytes to the field's end.
+bool hgimg_text(const std::vector<uint8_t>& v, size_t at, size_t len, const char* what, std::string& out,
+                std::string& error) {
+  size_t end = at;
+  while (end < at + len && v[end]) ++end;
+  if (end == at + len) {
+    error = std::string("the image's ") + what + " is longer than " + std::to_string(len - 1) + " bytes";
+    return false;
+  }
+  for (size_t i = end; i < at + len; ++i) {
+    if (v[i]) {
+      error = std::string("the image's ") + what + " field holds bytes after the " + what;
+      return false;
+    }
+  }
+  out.assign(reinterpret_cast<const char*>(&v[at]), end - at);
+  if (out.empty()) {
+    error = std::string("the image names no ") + what;
+    return false;
+  }
+  if (!valid_utf8(out)) {
+    error = std::string("the image's ") + what + " isn't UTF-8";
+    return false;
+  }
+  return true;
 }
 
 bool write_file_atomic(const std::string& path, const uint8_t* data, size_t len, mode_t mode) {
@@ -122,6 +190,57 @@ bool parse_envelope(const std::vector<uint8_t>& image, Envelope& out, std::strin
   }
   out.payload.assign(image.begin() + static_cast<std::ptrdiff_t>(at), image.end());
   return true;
+}
+
+std::vector<uint8_t> make_hgimg1(const std::string& version, const std::string& board,
+                                 const std::vector<uint8_t>& payload) {
+  auto fits = [](const std::string& s, size_t field) {
+    return !s.empty() && s.size() < field && s.find('\0') == std::string::npos && valid_utf8(s);
+  };
+  if (!fits(version, kHgimgVersionBytes) || !fits(board, kHgimgBoardBytes) || payload.empty() ||
+      payload.size() > UINT32_MAX)
+    return {};
+  std::vector<uint8_t> v(kHgimgHeaderBytes, 0);
+  std::memcpy(v.data(), kHgimgMagic, sizeof(kHgimgMagic));
+  std::memcpy(&v[kHgimgVersionAt], version.data(), version.size());
+  std::memcpy(&v[kHgimgBoardAt], board.data(), board.size());
+  put_u32(v, kHgimgLengthAt, static_cast<uint32_t>(payload.size()));
+  v.insert(v.end(), payload.begin(), payload.end());
+  return v;
+}
+
+bool parse_hgimg1(const std::vector<uint8_t>& image, Envelope& out, std::string& error) {
+  if (image.size() < sizeof(kHgimgMagic) || std::memcmp(image.data(), kHgimgMagic, sizeof(kHgimgMagic)) != 0) {
+    error = "not an HGIMG1 image";
+    return false;
+  }
+  if (image.size() < kHgimgHeaderBytes) {
+    error = "the HGIMG1 header is cut short: " + std::to_string(image.size()) + " of " +
+            std::to_string(kHgimgHeaderBytes) + " bytes";
+    return false;
+  }
+  const uint32_t length = get_u32(image, kHgimgLengthAt);
+  const size_t follow = image.size() - kHgimgHeaderBytes;
+  if (follow != length) {
+    error = "the HGIMG1 header's payload length, " + std::to_string(length) + " bytes, does not match the " +
+            std::to_string(follow) + " that follow";
+    return false;
+  }
+  if (length == 0) {
+    error = "the image carries no payload";
+    return false;
+  }
+  if (!hgimg_text(image, kHgimgVersionAt, kHgimgVersionBytes, "version", out.version, error) ||
+      !hgimg_text(image, kHgimgBoardAt, kHgimgBoardBytes, "board", out.board, error))
+    return false;
+  out.payload.assign(image.begin() + static_cast<std::ptrdiff_t>(kHgimgHeaderBytes), image.end());
+  return true;
+}
+
+bool parse_image(const std::vector<uint8_t>& image, Envelope& out, std::string& error) {
+  if (image.size() >= sizeof(kHgimgMagic) && std::memcmp(image.data(), kHgimgMagic, sizeof(kHgimgMagic)) == 0)
+    return parse_hgimg1(image, out, error);
+  return parse_envelope(image, out, error);
 }
 
 bool elf_for_this_cpu(const std::vector<uint8_t>& elf, std::string& error) {
@@ -275,7 +394,7 @@ bool SlotUpdater::finish(std::string& error) {
   std::vector<uint8_t> image((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
   ::unlink(part.c_str());
   Envelope env;
-  if (!parse_envelope(image, env, error)) return false;
+  if (!parse_image(image, env, error)) return false;  // the envelope or HGIMG1
   if (env.board != board_) {
     error = "the image is for " + env.board + ", not " + board_;
     return false;

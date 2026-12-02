@@ -1,8 +1,17 @@
 # Coverage: the Hermes Gadget SDK on the CardputerZero
 
-Reference: the SDK at the pinned commit `1178e2ec` (`docs/features.md`,
-`docs/protocol.md`, `firmware/core/include/hg/hal.hpp`). Every row says where this
-app implements the item and how it was checked, on 2026-11-30.
+Reference: the SDK at the pinned commit `32ce707` (`main` after the merges of
+2026-12-02; `docs/features.md`, `docs/protocol.md`, `firmware/core/include/hg/hal.hpp`).
+Every row says where this app implements the item and how it was checked.
+
+**0.1.5 has not run on a CardputerZero.** The device is not reachable for this release.
+Everything 0.1.5 changes (the SDK at `32ce707` with no patches, ESC in the settings and
+the CANCEL hold through the core's profile fields, the profile grid with its thumbnails,
+HGIMG1 update images, the German "Optionen") ran on the x86-64 host (**H**) and with the
+arm64 build under qemu (**Q**) only. A **D** or **D·U** level below comes from the device
+runs of 0.1.1 (2026-11-30) and 0.1.4 (2026-12-02) with the SDK at `1178e2ec`; those runs
+were not repeated for 0.1.5. What to do at a device for 0.1.5 is in the
+[acceptance checklist](acceptance-checklist.md), "0.1.5".
 
 **Levels**
 
@@ -21,8 +30,13 @@ app implements the item and how it was checked, on 2026-11-30.
 |---|---|---|
 | Unit tests (host) | port 52, net 39 (35 without TLS), audio 63, periph 48 cases; 0 failed (audio with `tests/audio/pulse_server.sh`: the same 63 against a PipeWire null sink) | `ctest` in a host build; net also under ASan/UBSan/TSan |
 | SDK core tests (host, unchanged core) | 738 cases, 0 failed | `hg_core_tests` at the pinned commit |
-| SDK core tests with this port's patches (0.1.4) | 739 cases, 1 failed; with the 12x12 font 21 cases, 2 failed. All failures are one-line texts of the new languages (and two Spanish ones) that are wider than a round or font-scale-2 panel, none on 320x170, and a caption test that was never run with that font before | `hg_core_tests`, `hg_cjk_tests` in an SDK checkout with `patches/sdk/core` and `patches/sdk/dev` |
+| SDK core tests with this port's patches (0.1.4) | 739 cases, 1 failed; with the 12x12 font 21 cases, 2 failed. All failures are one-line texts of the new languages (and two Spanish ones) that are wider than a round or font-scale-2 panel, none on 320x170, and a caption test that was never run with that font before | `hg_core_tests`, `hg_cjk_tests` in an SDK checkout with the 0.1.4 patches (gone since 0.1.5, merged upstream) |
 | Unit tests of 0.1.4 (host) | port 67 and, in the wide build, 16 cases; net, audio, periph as above; 0 failed | `ctest` in a host build |
+| SDK core tests at `32ce707` (host, the core as the app builds it) | `hg_core_tests` 754 cases, `hg_cjk_tests` 21 cases; 0 failed | the SDK's `firmware/` built on its own |
+| Unit tests of 0.1.5 (host) | port 81 (67 before), wide build 17 (16), net 39, audio 63, periph 49 cases; `cz_make_update` 18 checks against the SDK's `plugin/ota.py`; 0 failed. The new ESC, profile grid and updater tests failed without the change (13 of 80 cases with the 0.1.4 key router and updater against the new core; 9 of 81 with the old values of `cancel_hold`/`cancel_back`) | `ctest` in a host build |
+| E2E host 0.1.5 in English, German, Chinese, Japanese | 30 of 30 steps in each language; the profile step works the grid with the keys and finds the thumbnail of "ops" in it; the update step installed a 0.1.6 build sent as HGIMG1 (English run) and, in a run of its own, as the ESP32 envelope, through the SDK's hub at `32ce707`: restarted on probation, back at Hermes, confirmed | `tests/e2e/e2e.py --language de|zh|ja`, `--update-image` |
+| E2E arm64 under qemu, 0.1.5 | 27 of 30 steps, the profile grid with its thumbnail and the 75 px `caps.faces.thumbs` included. The language step fails because restarting into the other build (`execv` of an arm64 program) does not run in this qemu harness; the 0.1.4 package's binary fails it the same way. The two steps after it (reconnect, the log) need the app still running and passed on their own, 3 of 3 with pairing. No update step: the restart into the slot is the same `execv` | `tests/e2e/e2e.py --binary tools/qemu-app.sh` |
+| Store policy, 0.1.5 package | READY: store CI would reject 0, local checks failed 0; lintian's three notes as before (no changelog, a long description line, no manual page) | `packaging/check-store-policy.sh` |
 | E2E host in English, German, Chinese, Japanese (0.1.4) | 30 of 30 steps in each language, the step that changes the language through both builds included | `tests/e2e/e2e.py --language de|zh|ja` |
 | E2E host (`tests/e2e/e2e.py`) | 28 of 28 steps | [screenshots/host](screenshots/host) |
 | E2E arm64 under qemu | 28 of 28 steps | [screenshots/qemu](screenshots/qemu) |
@@ -44,7 +58,7 @@ app implements the item and how it was checked, on 2026-11-30.
 | `System` | `LinuxSystem` (monotonic clock, getrandom, log ring, local time) | D | Resting clock face shows the device's time; `diag` returns the log |
 | `Power` | `SysfsPower` (bq27220) | D | Hub sensors (battery 99 %, 4148 mV, charging 0) match sysfs `capacity` 99; `power_off` not executed (it would switch the device off) |
 | `Camera` | `RpicamCamera` (rpicam-vid subprocess) | D·U (8) | `camera.capture` returned 640x480 RGB565; the live view's process ran and delivered frames at about 10 fps (6.2 MB in 9 s); the pictures were black because the lens lay on the table (luma mean 0.9 of 255), so the image itself needs a person; the live view draws frames (host, fake camera) |
-| `Updater` | `SlotUpdater` (opt-in) | D | `hermes gadget update` path: 0.1.0 to 0.1.1 installed through the unchanged plugin, restarted on probation, reconnected, confirmed |
+| `Updater` | `SlotUpdater` (opt-in) | D (envelope) · H (both formats) | `hermes gadget update` path: 0.1.0 to 0.1.1 installed through the unchanged plugin, restarted on probation, reconnected, confirmed (device, the ESP32 envelope). 0.1.5 takes HGIMG1 too: on the host a 0.1.6 build went in as HGIMG1 and as the envelope through the SDK hub at `32ce707`; unit tests refuse another board and broken HGIMG1 headers in 14 ways. The aarch64 branch of the CPU check runs only on the device (qemu cannot run the restart into the slot) |
 | Motion (`App::on_motion`) | `ImuReader` (IIO bmi270) | D·U (7) | Samples reach the core (`face_down: false` lying screen up); turning it face down needs a person |
 
 ## Inputs
@@ -53,7 +67,8 @@ app implements the item and how it was checked, on 2026-11-30.
 |---|---|---|
 | Keyboard (evdev, no grab) | D | Key events written to the device's own keyboard node (`/dev/input/event3`): typing with Shift and Sym symbols, Enter, ESC, F-keys, Ctrl+N, Fn+J, a held TAB; the launcher kept its long-ESC exit |
 | TALK = held TAB / Space | D | Listening screen while held, upload on release |
-| Short ESC = back, long ESC left to the launcher | D | ESC injected in the core's settings (opened from the F2 menu, one row down): back in the menu on "Gadget settings", a second ESC home; the app ends with the launcher's 3 s ESC and the launcher is back afterwards |
+| Short ESC = back, long ESC left to the launcher | D (0.1.1) · H·Q (0.1.5) | ESC injected in the core's settings (opened from the F2 menu, one row down): back in the menu on "Gadget settings", a second ESC home; the app ends with the launcher's 3 s ESC and the launcher is back afterwards. Since 0.1.5 ESC in the settings is the core's CANCEL with `cancel_back` (a check ends with "Check stopped", the hint says "ESC: back"), and the core has no CANCEL hold (`cancel_hold = false`): unit tests (a held ESC and a CANCEL held in the core for 3.2 s start no session) and the e2e settings step |
+| Profile grid on the keys (F12, arrows, Enter / TAB / Space, ESC) | H·Q | 0.1.5: unit tests (open at the profile in use, every arrow key and F/Z/X/C, Enter, TAB and Space pick, TAB without a microphone, ESC, Backspace and F12 close, the settings row and the grid's Settings cell, nothing to switch to) and the e2e profile step |
 | Fn+S / Fn+D / Fn+A = the device's volume | D | Injected key codes 114/115/113 with the app started from the launcher: the default sink went 75 → 70 → 60 → 70 %, muted and unmuted at 70 %, the notice showed the system's value; set to 50 % from outside, the next Fn+D gave 60 %. Over the control socket: the core's `volume` setting followed every change, `set volume` 60/0/70 set 60 %, mute, 70 %, and a reload of the core's settings left an outside change alone |
 | Key feel, Fn/Sym latching | — | Needs fingers (checklist 4) |
 
@@ -65,10 +80,10 @@ app implements the item and how it was checked, on 2026-11-30.
 | `challenge` / `auth` (key, then HMAC) / `welcome` | ↔ | D | pairing, reconnect |
 | `pairing` / `paired` | ← | D | pairing |
 | `unpaired` (incl. `reason: routed`) | ← | R | handled by the core unchanged; not sent by the test hub |
-| `profile.select` / `profile` / `profiles` | ↔ | D | Hermes profiles (F12) |
+| `profile.select` / `profile` / `profiles` | ↔ | D (0.1.1, F12 to the next profile) · H·Q (0.1.5, the grid) | Hermes profiles |
 | `face` (one-colour) | ← | R | the core takes it; the test hub sent colour faces |
 | `face.start` / `face.end` (colour, blink and talk frames) | ← | D | profile "ops": 3976 avatar-blue pixels on the panel |
-| `face.thumb.*` | ← | — | the core offers thumbnails only on touchscreens (SDK, `app.cpp:419`); upstream proposal 0002 |
+| `face.thumb.*` | ← | H·Q | since 0.1.5 the hello asks for 75 px thumbnails (the core sets 360,000 bytes aside for 32); the hub's thumbnail of "ops" is drawn in its cell (e2e), and a one-colour thumbnail in a unit test |
 | `text` | → | D | typed message |
 | `audio.start` / binary audio / `audio.end` | → | D | voice, acoustic loop |
 | `audio.cancel` | → | H | core unit tests; a short ESC during recording in the core's own tests |
@@ -88,8 +103,8 @@ app implements the item and how it was checked, on 2026-11-30.
 | `event` (`notify`) | → | D | `door.opened` with notify; `timer.done`; `headphones`; `ir.learned` |
 | `action` / `action.result` | ↔ | D | `face.set`, `screen.brightness`, `speaker.volume`, `timer.start`, `camera.capture`, `ir.send`, `ir.learn` |
 | `dashboard` v1/v2 (sessions, tiles, widgets) | ← | D | dashboard and widgets |
-| `ota.offer` / `ota.ready` / `ota.begin` / `ota.ack` / `ota.end` / `ota.done` | ↔ | D | update over Hermes |
-| `ota.error` / `ota.abort` | ↔ | H | updater unit tests (wrong board, foreign payload, too large) |
+| `ota.offer` / `ota.ready` / `ota.begin` / `ota.ack` / `ota.end` / `ota.done` | ↔ | D (envelope) · H (HGIMG1, envelope) | update over Hermes |
+| `ota.error` / `ota.abort` | ↔ | H | updater unit tests (wrong board in both formats, broken HGIMG1 headers, foreign payload, too large) |
 | `diag` | ↔ | D | diagnostics, app log |
 | `ping` / `pong` | ↔ | D | every run (heartbeats during long steps) |
 | Phone app over Bluetooth (BLE service) | — | — | off on every SDK board; the OS's BlueZ would be the way here |
@@ -101,7 +116,7 @@ app implements the item and how it was checked, on 2026-11-30.
 | Hold to talk; tap to talk (`talk_mode`) | D (hold) · R (tap) | hold on the device; tap mode is the core's VAD, unchanged |
 | Spoken replies; a face that talks | D·U (3) | speaking screen and audio path checked; sound quality needs a listener |
 | A face with moods (`face.set`) | D | face-happy screenshot |
-| Interrupt and cancel; new conversation | D | short ESC, Ctrl+N (the core's 2 s CANCEL hold is left out: a long ESC ends the app, DESIGN.md) |
+| Interrupt and cancel; new conversation | D | short ESC, Ctrl+N (the board has no CANCEL hold, `cancel_hold = false`: a long ESC ends the app, DESIGN.md) |
 | Read a reply before the speech ends; missed reply comes back; long tasks | R | core behaviour, unchanged; Up/Down scroll (H) |
 | Interpreter | D | |
 | Confirmation questions; pick an answer | D | `y`/`n`, digits, Enter |
@@ -117,7 +132,7 @@ app implements the item and how it was checked, on 2026-11-30.
 | Your own face (`gadget-face.bin`) | R | same `face` path as above |
 | Settings menu; hardware checks | D (menu) · D·U (12) | microphone/speaker/display checks in the menu need a person |
 | Screen timeout | D | dim, dark, any key wakes |
-| Device language; Chinese text | H | English, Spanish, German, Chinese, Japanese; German, Chinese and Japanese are this port's patches to the core. The 12x12 font is a second build inside the program, used for Chinese and Japanese (DESIGN.md, "Languages and two line pitches") |
+| Device language; Chinese text | H (0.1.4: D for the restart between the builds) | English, Spanish, German, Chinese, Japanese; German, Chinese and Japanese are the SDK's own since 0.1.5 (#345; in 0.1.4 this port's patches). The 12x12 font is a second build inside the program, used for Chinese and Japanese (DESIGN.md, "Languages and two line pitches") |
 | Battery indicator, estimate, low battery alert, charging screen, full notice | D (readings) · R (screens) | readings at the hub; the alert screens need a discharging battery |
 | Power off | R | `systemctl poweroff` as the user; polkit decides; not executed |
 | Screen off with PWR | R | F10 calls the core's power key; not run on the device |
@@ -130,7 +145,7 @@ app implements the item and how it was checked, on 2026-11-30.
 | Updates over the air | D | opt-in, see `Updater` |
 | A recording survives a lost connection | R · H | recording buffer on (2 MB); the core's own tests |
 | Short network stalls; slow links; why a connection dropped; diagnostics report | D | reconnect step; `diag` |
-| Profile grid, profiles per page, pictures for each profile | — | touch-only in the SDK; F12 switches profiles one by one; upstream proposal 0002 |
+| Profile grid, profiles per page, pictures for each profile | H·Q | since 0.1.5 (SDK #350): F12 or the settings' Hermes profile row; Profiles per page in the settings; thumbnails, see `face.thumb.*` |
 | Approval in each profile; one profile per gadget; Bot Chat; clear refusals | R | host side and core, unchanged |
 | Sessions on the device; status tiles; home-screen widgets | D | dashboard and widgets |
 | Gadgets tab, Hermes Desktop page, device commands, speech language, faster replies | R | host side |
@@ -164,6 +179,7 @@ app implements the item and how it was checked, on 2026-11-30.
 | During the test run (voice, faces, images) | 11.6-12.5 MB | |
 | Camera open | 11.6 MB | rpicam-vid 63 MB, only while the camera screen is open |
 | Under qemu (for comparison) | 31 MB | includes the emulator |
+| 0.1.5 on the host (x86-64), English e2e start / end | 12.6 / 13.4 MB | 0.1.4 on the same host the same day: 12.6 / 13.4 MB. The core takes 360,000 bytes for profile thumbnails at start (32 at 75 px, `malloc`); they are written only as thumbnails arrive (read, not measured). Not measured on the device |
 
 ## Findings
 

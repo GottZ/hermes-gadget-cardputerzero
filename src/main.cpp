@@ -40,6 +40,7 @@
 #include "port/network.hpp"
 #include "port/overlay.hpp"
 #include "port/png.hpp"
+#include "port/profile.hpp"
 #include "port/updater.hpp"
 #include "text/strings.hpp"
 
@@ -349,7 +350,7 @@ int CZ_ENTRY(int argc, char** argv) {
   hal.updater = updater.get();
   if (drv.backlight_hook()) panel.set_backlight_hook(drv.backlight_hook());
 
-  hg::DeviceProfile profile;
+  hg::DeviceProfile profile = cz::device_profile();  // keys, faces, buffers (src/port/profile.hpp)
   profile.board = CZ_BOARD;
   profile.firmware = CZ_VERSION;
   profile.default_name = cfg.name;
@@ -357,17 +358,7 @@ int CZ_ENTRY(int argc, char** argv) {
   profile.default_access_token = cfg.token;
   profile.mic_rate = static_cast<uint32_t>(cfg.mic_rate);
   profile.speaker_rate = static_cast<uint32_t>(cfg.speaker_rate);
-  profile.has_cancel_button = true;
-  profile.has_scroll_buttons = true;
-  profile.talk_label = "TAB";
-  profile.cancel_label = "ESC";
-  profile.wake_key = true;
-  profile.talk_key = true;
   profile.motion_sensor = drv.has_motion();
-  profile.sd_log = true;  // the `sd_log` setting mirrors the log to a file in the state directory
-  profile.faces = true;
-  profile.colour_face_alloc = std::malloc;
-  profile.recording_alloc = std::malloc;  // 2 MB at 16 kHz: a lost connection keeps the recording
   hg::App app(hal, profile);
   for (auto& action : drv.actions()) app.add_action(std::move(action));
 

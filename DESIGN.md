@@ -37,7 +37,7 @@ Sources: `CardputerZero/Template`, `CardputerZero/launcher`, `CardputerZero/pack
  │ hermes-gadget (one native process, launched by        │   │ Hermes gateway            │
  │ APPLaunch from its .desktop entry)                     │   │  + gadget plugin (SDK)    │
  │                                                       │WS │  or the SDK devserver     │
- │  hg::App  ← the SDK's portable core (+ patches/sdk)   │◄─►│                           │
+ │  hg::App  ← the SDK's portable core (unchanged)       │◄─►│                           │
  │   (protocol, auth, pairing, UI renderer, VAD, ...)    │   └───────────────────────────┘
  │        ▲ HAL                ▲ events on one thread    │
  │  port: PanelDisplay+Overlay  KeyRouter (evdev)        │
@@ -51,9 +51,10 @@ Sources: `CardputerZero/Template`, `CardputerZero/launcher`, `CardputerZero/pack
 
 1. **The SDK is a dependency, not a fork.** `third_party/hermes-gadget-sdk` is a git
    submodule pinned to one commit and never written to. Its `firmware/core` CMake library
-   (`hg_core`) is compiled from a copy in the build tree that carries the patches in
-   `patches/sdk/core` (`cmake/StageSdk.cmake`; what they are and why: "Languages and two
-   line pitches" below, and `patches/sdk/README.md`). The SDK's docs/porting.md names this route:
+   is compiled from the submodule as it is, twice ("Languages and two line pitches"
+   below). In 0.1.4 the core carried three patches of this port; since the SDK merged them
+   and the port's other proposals on 2026-12-02 (#345 to #350, [upstream/README.md](upstream/README.md)),
+   there are none. The SDK's docs/porting.md names this route:
    "Anything that can run C++17 can host the core ... implement the HAL interfaces and an
    event loop that calls App::tick()". Bumping the SDK is a submodule update plus the
    test suites here.
@@ -89,18 +90,18 @@ CANCEL, UP, DOWN); `KeyRouter` maps the keyboard onto them and adds typing.
 
 | Key | Action | Why |
 |---|---|---|
-| TAB held | TALK: hold to talk, release to send; tap = select/yes | M5Stack's key guide reserves a long TAB press for "AI voice input" |
+| TAB held | TALK: hold to talk, release to send; tap = select/yes | M5Stack's key guide reserves a long TAB press for "AI voice input". Where TALK selects (the settings, the profile grid, a question, the camera) TAB selects with or without a microphone |
 | Space held | TALK too, when no message is open | the largest key |
 | any letter/digit/symbol on Ready or a reply | opens the composer with it | typing is the CardputerZero's strength |
 | Enter | send the message; elsewhere select/yes | |
-| ESC short | back: close what is open, leave the settings (a check running in them ends first), discard a recording, stop a turn, answer no; on the home screen what its hint says (the sessions) | ESC is "back" in other apps. The core, made for few buttons, steps down the settings list with CANCEL and opens the sessions with it on the home screen; in the settings the router goes back itself (upstream 0005). The home screen keeps the sessions on ESC because the core's hint there ("ESC shows sessions") cannot be changed from the port. ESC never reaches the core as a hold: a 3 s hold belongs to the launcher, and the core's "hold CANCEL 2 s = new session" would fire first |
-| Ctrl+N | new session (the console's `new-session`) | replaces the CANCEL hold |
+| ESC short | back: close what is open, leave the settings (a check running in them ends first), discard a recording, stop a turn, answer no; on the home screen what its hint says (the sessions) | ESC is "back" in other apps. On this board the core's CANCEL is a back key in the settings (`DeviceProfile::cancel_back`, SDK #347): it ends a running check ("Check stopped", the row stays) or leaves them, and their hint says "ESC: back". The home screen keeps the sessions on ESC because the core's hint there ("ESC shows sessions") cannot be changed from the port. ESC reaches the core only as a short press (released within 0.5 s, before the launcher's exit hint): a 3 s hold belongs to the launcher. The board also has no CANCEL hold (`DeviceProfile::cancel_hold`, SDK #346), so a CANCEL held another way (the control socket) starts no session either |
+| Ctrl+N | new session (the console's `new-session`) | the board has no CANCEL hold |
 | Backspace | erases in a text; on the core's screens and the key page ESC, without autorepeat | one step back per press; the menu and the setup take ESC only |
 | Fn+F/X, F/X | UP/DOWN; F/Z/X/C plain only where nothing can be typed | the store's key guide |
 | Fn+Z/C | previous/next widget, else UP/DOWN | |
 | y / n, 1..6 | answer a question, pick a choice | |
 | F2, F3, F4, F5 | settings, sessions dashboard, widgets, camera | on the camera screen's photo Enter asks for a question (typed, or spoken with TAB held) and sends both: the message is a prefix that makes Hermes call `camera.capture`, then the question, and the port answers that call with the photo (the protocol has no message for a photo from the device). A spoken question cannot carry words along, so its turn is stopped when the transcript comes back and the question goes out again as text behind the prefix |
-| F10, F12 | screen off/on (the core's power key), next Hermes profile | |
+| F10, F12 | screen off/on (the core's power key), the Hermes profiles: the core's grid at the profile in use, where every arrow key moves the highlight one cell, Enter, TAB or Space picks and ESC (or F12 again) closes it | on a board with scroll keys and no touchscreen the core draws the grid for keys (SDK #350), and the settings' "Hermes profile" row opens it too. F12 opens it rather than stepping to the next profile: the list is seen, a profile further on is two keys away, and the current one is one Enter that asks Hermes for nothing. The core's UP and DOWN move one cell, also on a grid with rows (five or more profiles here); it has no left and right |
 | Fn+U/I, Fn+A/S/D | brightness (the core's setting); mute/volume of the device, the same one the launcher sets (with a toast) | one volume for the whole device |
 | Fn+J | screenshot to ~/Pictures/Screenshots | the store's key guide |
 | Fn+H / F1 | key page | the store's key guide |
@@ -114,23 +115,24 @@ settings, the key page) goes back to the menu, on the row it was opened from. Th
 setup does not drop typed changes silently: the first ESC over them says "Not saved" and moves
 to Save (Enter saves), the second discards them. The sessions are also on F3 (in interpreter mode F3
 changes who speaks next, as the core's CANCEL on the idle screen does); on the home screen ESC
-keeps opening them, as the core's hint there says. The core's settings
-hint still reads "TAB: change | ESC: next"; upstream 0005 proposes the wording "ESC: back".
+keeps opening them, as the core's hint there says. The core's settings hint reads
+"TAB: change | ESC: back", the profile grid's "TAB: choose | ESC: back".
 
 ## Languages and two line pitches
 
 The SDK's core has its own text in English and Spanish and a 12x12 font for Chinese that
 is a build option: with it every line is 13 px instead of 9 and Latin letters sit three
 rows lower, so every screen holds about a third fewer lines. German, Chinese and Japanese
-are added here (0.1.4), and the rule is that no language pays for another's font.
+came with 0.1.4, and the rule is that no language pays for another's font.
 
-- **The patches** (`patches/sdk/core`, applied to a copy at configure time): the three
-  translation tables with `Lang::De`, `Lang::Zh`, `Lang::Ja`, `App::language()` and
-  `App::open_settings_at_language()`; a second glyph table with the kana and the JIS X 0208
-  kanji the SDK's font (Big5 and GB2312 level 1) does not have, generated by the SDK's own
-  script from the same font release; and `font::kTextRows`, on which the core's layouts
-  now centre text (with the 12x12 font they centred on the 5x7 glyph: headlines in
-  Chinese ran past their band and Latin text sat low).
+- **From the SDK** (#345; in 0.1.4 patches of this port to a copy of the core, since 0.1.5
+  the pinned core itself): the three translation tables with `Lang::De`, `Lang::Zh`,
+  `Lang::Ja`, `i18n::offered`, `App::language()` and `App::open_settings_at_language()`; a
+  second glyph table with the kana and the JIS X 0208 kanji the first (Big5 and GB2312
+  level 1) does not have; and `font::kTextRows`, on which the core's layouts centre text
+  (with the 12x12 font they centred on the 5x7 glyph: headlines in Chinese ran past their
+  band and Latin text sat low). The narrow core is built with `HG_I18N_OFFER_ALL`, so it
+  offers Chinese and Japanese although it cannot draw them.
 - **One program, two builds.** The line pitch is a compile-time constant of the core, so
   the core and the port are each built twice (`hg_core`/`cz_*` and `hg_core_wide`/
   `cz_*_wide`). Each build is linked into one relocatable object whose only global symbol
@@ -170,20 +172,33 @@ The SDK updates ESP32 firmware over the Hermes connection. For a Linux app the p
 keeps a downloaded version as a slot under its own data directory and never touches the
 package's files: at start the packaged binary runs a newer confirmed slot, or a new slot
 on probation; a slot that does not reach Hermes within five minutes, or crashes first,
-is dropped at the next start; a store update at least as new wins. The image is an
-envelope the **unchanged** Hermes plugin accepts as a firmware image (`tools/make-update.py`).
-Off by default (`"updates": "hermes"` turns it on): the store is the update channel for
-store users. A cleaner host-side format is proposed in `upstream/`.
+is dropped at the next start; a store update at least as new wins. Off by default
+(`"updates": "hermes"` turns it on): the store is the update channel for store users.
+
+The updater (`src/port/updater.cpp`) takes two image formats, and checks the board, the
+header and that the payload is an executable for this CPU in both:
+
+- **The envelope**: an ESP32 image header with the app description and an `HGBOARD=` tag
+  around the binary, which every released Hermes plugin accepts as firmware. The only
+  format an app up to 0.1.4 installs. `tools/make-update.py` writes it by default.
+- **HGIMG1** (SDK #349, the SDK's docs/protocol.md "Update images"): a 108-byte header
+  with the version and the board, then the binary. `tools/make-update.py --format hgimg1`
+  writes the same bytes as the SDK's `hermes-gadget pack-update`.
+
+The default can move to HGIMG1 once both ends take it: the Hermes host that sends the
+update runs a plugin from an SDK release with #349 (the first after 0.6.0; its `hermes
+gadget update` then accepts the file), and the gadgets to be updated run 0.1.5 or later.
+Until then, and for any gadget still on 0.1.4 or older, the envelope is the image to send.
 
 ## What the SDK lacks for this port
 
-See [upstream/README.md](upstream/README.md). In short: the profile grid and profile
-thumbnails are touch-only (a keyboard board switches profiles one by one); the plugin
-only knows ESP32 firmware images; the core's CANCEL hold collides with launchers that
-reserve a long ESC, and its CANCEL steps down the settings list where a keyboard's ESC
-should go back. Since 0.1.4 three more are applied as patches at build time (German,
-Chinese and Japanese text; the Japanese glyphs; text centred on its rows with the 12x12
-font).
+See [upstream/README.md](upstream/README.md). What the port had proposed or patched was
+merged on 2026-12-02 (#345 to #350): the languages and glyphs, `cancel_hold`,
+`cancel_back`, HGIMG1 update images, and the profile grid with thumbnails for keyboard
+boards. Still open: with `cancel_back`, a short CANCEL on the idle screen still opens the
+sessions (the port keeps ESC doing what the hint there says), the release of a CANCEL that
+discarded a held recording still opens them (the port closes them again), the grid's UP
+and DOWN move one cell and not one row, and no SDK release carries HGIMG1 yet.
 
 ## Lead decisions (reversible)
 

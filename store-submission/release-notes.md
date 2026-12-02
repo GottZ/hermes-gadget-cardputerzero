@@ -1,3 +1,21 @@
+# Hermes Gadget 0.1.5
+
+- F12 (Fn+P) opens your Hermes profiles as a grid, at the one in use: the arrow keys
+  move, Enter or TAB switches to the highlighted profile, ESC closes the grid. The
+  settings' Hermes profile row opens the same grid, and the settings gain Profiles per
+  page. With colour faces each profile shows its picture there, as Hermes sends it.
+  Until now F12 switched to the next profile without showing the list.
+- ESC in the settings is the device core's own "back" now: it ends a running check
+  ("Check stopped") or leaves the settings, and the bottom bar says "ESC: back" instead
+  of "ESC: next". Holding ESC still only leaves the app and never starts a new
+  conversation; Ctrl+N does.
+- The German, Chinese and Japanese of the device's own screens now come from the Hermes
+  Gadget SDK, which took this app's translations in. Some wording is shorter there
+  (German "Optionen" for the settings, Japanese "OK" and "NO" under questions); the
+  app's own German screens say "Optionen" with it.
+- Updates pushed by Hermes (opt-in) also take the SDK's new update image format, besides
+  the one the released Hermes plugin accepts.
+
 # Hermes Gadget 0.1.4
 
 - The screen speaks German (Deutsch), Chinese (中文, Simplified) and Japanese (日本語)

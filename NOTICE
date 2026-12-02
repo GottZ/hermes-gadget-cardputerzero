@@ -11,16 +11,15 @@ license grants no rights to those names or marks.
 third_party/hermes-gadget-sdk (git submodule) is the Hermes Gadget SDK,
 https://github.com/Adolanium/hermes-gadget-sdk, MIT License, Copyright (c) 2026
 Hermes Gadget SDK contributors. Its portable device core is compiled into the app
-with the patches in patches/sdk/core (German, Chinese and Japanese text, more glyphs,
-text centred on its rows). See its LICENSE, NOTICE and THIRD_PARTY_NOTICES.md; the
-package installs them in /usr/share/doc/hermes-gadget/sdk/.
+unchanged. See its LICENSE, NOTICE and THIRD_PARTY_NOTICES.md; the package installs
+them in /usr/share/doc/hermes-gadget/sdk/.
 
 The 12x12 glyphs for Chinese and Japanese are bitmaps generated from Fusion Pixel Font
 12px monospaced, release 2026.10.25, https://github.com/TakWolf/fusion-pixel-font,
-SIL Open Font License 1.1, Copyright (c) 2022 TakWolf: the SDK's own table
-(firmware/core/src/font_cjk_data.cpp, variants zh_tw and zh_hans) and this project's
-addition for Japanese (font_cjk_ja_data.cpp in patches/sdk/core, variant ja, made with
-the SDK's generator as extended in patches/sdk/dev). Fusion Pixel Font merges Ark Pixel
+SIL Open Font License 1.1, Copyright (c) 2022 TakWolf: the SDK's two tables,
+firmware/core/src/font_cjk_data.cpp (variants zh_tw and zh_hans) and
+firmware/core/src/font_cjk_ja_data.cpp (variant ja, the glyphs Japanese needs beyond the
+first; contributed to the SDK from this project). Fusion Pixel Font merges Ark Pixel
 Font (OFL 1.1), Cubic 11 (its own free license) and Galmuri (OFL 1.1); the license
 texts are in the SDK's LICENSES/ and installed with the package.
 
