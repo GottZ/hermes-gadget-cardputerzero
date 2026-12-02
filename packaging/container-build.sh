@@ -86,15 +86,12 @@ install -D -m 0644 "$sdk/NOTICE"                    "$doc/sdk/NOTICE"
 install -D -m 0644 "$sdk/THIRD_PARTY_NOTICES.md"    "$doc/sdk/THIRD_PARTY_NOTICES.md"
 install -D -m 0644 "$sdk/LICENSES/QRCode-MIT.txt"   "$doc/sdk/LICENSES/QRCode-MIT.txt"
 sed "s/@SDK_REVISION@/${CZ_SDK_REVISION:-unknown}/" "$SRC/packaging/debian/copyright" > "$doc/copyright"
-# The CJK font is compiled in only with HG_CJK_FONT=ON (default OFF); its
+# The 12x12 font for Chinese and Japanese is in the program (its wide build): the
 # glyphs are under the font licenses, so they travel with it.
-if grep -q '^HG_CJK_FONT:BOOL=ON$' "$build/CMakeCache.txt"; then
-  echo "    HG_CJK_FONT=ON: adding the CJK font licenses"
-  for f in Fusion-Pixel-OFL.txt Ark-Pixel-OFL.txt Cubic-11-License.txt Galmuri-OFL.txt; do
-    install -D -m 0644 "$sdk/LICENSES/$f" "$doc/sdk/LICENSES/$f"
-  done
-  cat "$SRC/packaging/debian/copyright-cjk-font" >> "$doc/copyright"
-fi
+for f in Fusion-Pixel-OFL.txt Ark-Pixel-OFL.txt Cubic-11-License.txt Galmuri-OFL.txt; do
+  install -D -m 0644 "$sdk/LICENSES/$f" "$doc/sdk/LICENSES/$f"
+done
+cat "$SRC/packaging/debian/copyright-cjk-font" >> "$doc/copyright"
 
 echo "==> dpkg-shlibdeps (cross, arm64)"
 # dpkg-shlibdeps wants a debian/control naming the binary package, and a

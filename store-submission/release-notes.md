@@ -1,3 +1,17 @@
+# Hermes Gadget 0.1.4
+
+- The screen speaks German (Deutsch), Chinese (中文, Simplified) and Japanese (日本語)
+  besides English and Spanish: F2, Gadget settings, Language; TAB steps to the next
+  language. The app's own screens (typing a message, the key page, the menu, the
+  connection setup, the notices) are translated too.
+- Chinese and Japanese are drawn with larger characters on taller lines; English,
+  Spanish and German keep the screens as they were. Choosing a language of the other
+  kind restarts the app for a second and comes back to the settings where you were.
+  Replies in Chinese or Japanese are readable in that mode; `"display": {"font": "wide"}`
+  in the configuration keeps it on in every language.
+- For a moment after the start, the right end of the bottom bar says where the keys
+  are explained: "Fn+H for hotkeys".
+
 # Hermes Gadget 0.1.3
 
 - A photo goes to Hermes with your question: Enter on the camera screen's photo

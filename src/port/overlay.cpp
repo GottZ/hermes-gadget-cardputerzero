@@ -1,5 +1,9 @@
 #include "overlay.hpp"
 
+#include "hg/font.hpp"
+#include "metrics.hpp"
+#include "text/strings.hpp"
+
 #include <algorithm>
 #include <vector>
 
@@ -17,7 +21,7 @@ constexpr uint16_t kFaint = hg::rgb565(52, 62, 76);
 constexpr int kScale = 2;      // 12x18 cells: readable on the 1.9" panel
 constexpr int kPad = 6;
 constexpr int kHeaderH = 18;
-constexpr int kFooterH = 14;
+constexpr int kFooterH = ui::pick(14, 16);
 
 int cell_w(int scale) { return 6 * scale; }
 
@@ -47,7 +51,7 @@ std::vector<std::string> hard_wrap(const std::string& text, int cols, size_t cur
 }  // namespace
 
 void Overlay::flush(uint16_t y0, uint16_t y1) {
-  if (active() || !toast_.empty()) paint(y0, y1);
+  if (active() || !toast_.empty() || !corner_.empty()) paint(y0, y1);
   panel_.flush(y0, y1);
 }
 
@@ -71,6 +75,7 @@ void Overlay::paint(int y0, int y1) {
   if (mode_ == Mode::Help) paint_help(c);
   if (mode_ == Mode::Page && painter_) painter_(c);
   if (!toast_.empty()) paint_toast(c);
+  else if (mode_ == Mode::None && !corner_.empty()) paint_corner(c);
 }
 
 // --- composer ---------------------------------------------------------------
@@ -78,8 +83,8 @@ void Overlay::paint(int y0, int y1) {
 void Overlay::open_composer(const std::string& title, const std::string& placeholder, const std::string& footer) {
   mode_ = Mode::Compose;
   title_ = title;
-  placeholder_ = placeholder.empty() ? "Type a message" : placeholder;
-  footer_ = footer.empty() ? "Enter send  Esc close  Fn+F/X history" : footer;
+  placeholder_ = placeholder.empty() ? tr(Str::ComposePlaceholder) : placeholder;
+  footer_ = footer.empty() ? tr(Str::ComposeFooter) : footer;
   history_pos_ = -1;
   refresh();
 }
@@ -181,21 +186,22 @@ void Overlay::paint_compose(hg::Canvas& c) {
   const std::string count = std::to_string(draft_.size()) + "/" + std::to_string(kMaxChars);
   c.text(W - kPad - hg::Canvas::text_width(count, 1), 3, count, 1, kDim);
   const int cols = (W - 2 * kPad) / cell_w(kScale);
-  const int line_h = hg::Canvas::line_height(kScale) > 16 ? hg::Canvas::line_height(kScale) : 18;
+  // What is typed is 5x7 letters: its rows keep their 18 px in both builds.
+  const int line_h = 18;
   const int top = kHeaderH + 4, rows_fit = (H - top - kFooterH - 2) / line_h;
   int cur_row = 0, cur_col = 0;
   auto rows = hard_wrap(draft_, cols, cursor_, cur_row, cur_col);
   // Keep the cursor's row in view, as low as it can sit.
   const int first = std::max(0, cur_row - rows_fit + 1);
   for (int r = first; r < static_cast<int>(rows.size()) && r < first + rows_fit; ++r)
-    c.text(kPad, top + (r - first) * line_h, rows[static_cast<size_t>(r)], kScale, kText);
-  if (draft_.empty())
-    c.text(kPad + cell_w(kScale), top, placeholder_, kScale, hg::rgb565(70, 82, 96));
+    c.text(kPad, ui::ascii_at(top + (r - first) * line_h, kScale), rows[static_cast<size_t>(r)], kScale, kText);
+  if (draft_.empty())  // the wide font's 24 rows sit around the first row's 14
+    c.text(kPad + cell_w(kScale), top - ui::pick(0, 3), placeholder_, kScale, hg::rgb565(70, 82, 96));
   // The cursor: an accent bar under the cell it stands in.
   const int cx = kPad + cur_col * cell_w(kScale), cy = top + (cur_row - first) * line_h + 7 * kScale + 2;
   c.fill_rect(cx, cy, cell_w(kScale) - kScale, kScale, kAccent);
   c.fill_rect(0, H - kFooterH, W, 1, kFaint);
-  c.text(kPad, H - kFooterH + 4, footer_, 1, kDim);
+  c.text(kPad, H - kFooterH + ui::pick(4, 3), footer_, 1, kDim);
 }
 
 // --- page -------------------------------------------------------------------
@@ -221,7 +227,7 @@ void Overlay::open_help(std::string text) {
 void Overlay::help_scroll(int delta) {
   if (mode_ != Mode::Help) return;
   const int lines = static_cast<int>(std::count(help_.begin(), help_.end(), '\n')) + 1;
-  help_first_ = std::clamp(help_first_ + delta, 0, std::max(0, lines - 10));
+  help_first_ = std::clamp(help_first_ + delta, 0, std::max(0, lines - ui::pick(10, 8)));
   refresh();
 }
 
@@ -229,8 +235,9 @@ void Overlay::paint_help(hg::Canvas& c) {
   const int W = c.width(), H = c.height();
   c.fill_rect(0, 0, W, H, kBg);
   c.fill_rect(0, 0, W, kHeaderH, kBar);
-  c.text(kPad, 3, "Keys", 1, kText);
-  c.text(W - kPad - hg::Canvas::text_width("Esc back", 1), 3, "Esc back", 1, kDim);
+  c.text(kPad, 3, tr(Str::KeysTitle), 1, kText);
+  const char* back = tr(Str::KeysBack);
+  c.text(W - kPad - hg::Canvas::text_width(back, 1), 3, back, 1, kDim);
   int line = 0, y = kHeaderH + 3;
   const int lh = hg::Canvas::line_height(1) + 1;
   size_t start = 0;
@@ -244,7 +251,7 @@ void Overlay::paint_help(hg::Canvas& c) {
         c.text(kPad, y, row, 1, kAccent);
       } else {
         c.text(kPad, y, row.substr(0, tab), 1, kText);
-        c.text(kPad + 96, y, row.substr(tab + 1), 1, kDim);
+        c.text(kPad + ui::pick(96, 102), y, row.substr(tab + 1), 1, kDim);  // a key takes 15 columns, wide ones included
       }
       y += lh;
     }
@@ -272,6 +279,7 @@ void Overlay::toast(std::string text, uint32_t now_ms, uint32_t for_ms) {
 
 void Overlay::tick(uint32_t now_ms) {
   if (static_cast<int32_t>(now_ms - toast_until_) >= 0) end_toast();
+  if (static_cast<int32_t>(now_ms - corner_until_) >= 0) end_corner_hint();
 }
 
 void Overlay::end_toast() {
@@ -286,7 +294,48 @@ void Overlay::paint_toast(hg::Canvas& c) {
   const int W = c.width();
   c.fill_rect(0, y0, W, y1 - y0, kBar);
   c.fill_rect(0, y0, W, 1, kAccent);
-  c.text((W - hg::Canvas::text_width(toast_, 1)) / 2, y0 + 4, toast_, 1, kText);
+  c.text((W - hg::Canvas::text_width(toast_, 1)) / 2, y0 + ui::pick(4, 2), toast_, 1, kText);
+}
+
+// --- corner hint ------------------------------------------------------------
+
+void Overlay::corner_rows(int& y0, int& y1) const {
+  const int H = info().height;
+  y0 = H - ui::kHintBarH;
+  y1 = H;
+}
+
+void Overlay::corner_hint(std::string text, uint32_t now_ms, uint32_t for_ms) {
+  corner_ = std::move(text);
+  corner_until_ = now_ms + for_ms;
+  if (mode_ != Mode::None || !toast_.empty()) return;  // shown once what covers it is gone
+  int y0, y1;
+  corner_rows(y0, y1);
+  paint(y0, y1);
+  panel_.flush(static_cast<uint16_t>(y0), static_cast<uint16_t>(y1));
+}
+
+void Overlay::end_corner_hint() {
+  if (corner_.empty()) return;
+  corner_.clear();
+  repaint_ = true;  // the core redraws its hint bar
+}
+
+void Overlay::paint_corner(hg::Canvas& c) {
+  int y0, y1;
+  corner_rows(y0, y1);
+  // The whole bar is drawn here while the hint is up: the hint at the right end, a divider,
+  // and the core's own hint centred in what is left (it is centred on the full width
+  // otherwise, and would run under the hint).
+  const int W = c.width(), x = W - kPad - hg::Canvas::text_width(corner_, 1), room = x - 2 * kPad - 1;
+  c.fill_rect(0, y0, W, y1 - y0, kBar);
+  c.text(x, y0 + 1, corner_, 1, kAccent);
+  c.fill_rect(x - kPad, y0 + 2, 1, y1 - y0 - 4, kFaint);
+  if (!bar_text_) return;
+  std::string hint = bar_text_();
+  const size_t cols = static_cast<size_t>(std::max(0, room / 6));
+  if (hg::font::length(hint) > cols) hint = cols > 2 ? hint.substr(0, hg::font::prefix(hint, cols - 2)) + ".." : std::string();
+  c.text((x - kPad - hg::Canvas::text_width(hint, 1)) / 2, y0 + 1, hint, 1, kDim);
 }
 
 }  // namespace cz

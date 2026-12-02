@@ -95,13 +95,13 @@ with the `public_repo` scope in `~/.czdev/credentials`.
    ```
 
    (On a Debian machine with `dpkg-deb`, the same is
-   `cd store-submission && ~/czdev-appbuilder/czdev publish --deb ../out/hermes-gadget_0.1.3_arm64.deb`.)
+   `cd store-submission && ~/czdev-appbuilder/czdev publish --deb ../out/hermes-gadget_0.1.4_arm64.deb`.)
    czdev reads `app-builder.json` here (icon and screenshot paths are relative to this
    directory), checks the metadata with the store's own script, forks
    `CardputerZero/packages` into the logged-in account, uploads the `.deb` to a
    `czdev-buffer` release there and opens a pull request that adds
    `pool/main/hermes-gadget/` (`meta.json`, `hermes-gadget_icon.png`,
-   `screenshots/`, `hermes-gadget_0.1.3_arm64.deb.release.json`).
+   `screenshots/`, `hermes-gadget_0.1.4_arm64.deb.release.json`).
 5. **After the PR.** The store's CI checks the package. A first release is never merged
    automatically (`validate-pr.yml`: "a short video of the app running on a real device
    in this PR"): drag `out/demo-video.mp4` into a PR comment, with the line

@@ -24,6 +24,7 @@ struct Config {
   std::string display_device = "auto";  // "" = headless
   int rotation = 0;
   int font_scale = 1;
+  std::string font = "auto";  // auto: 13 px lines and the 12x12 font only for Chinese and Japanese; wide: always (font_choice.hpp)
   std::string backlight = "auto";  // sysfs backlight directory, "" = none
 
   // input

@@ -8,7 +8,7 @@ It takes about ten minutes.
 ## Install
 
 1. Copy the package to the device and install it the way the store does:
-   `sudo apt install ./hermes-gadget_0.1.3_arm64.deb` (or `sudo dpkg -i`).
+   `sudo apt install ./hermes-gadget_0.1.4_arm64.deb` (or `sudo dpkg -i`).
 2. Within a few seconds the launcher shows **Hermes Gadget** with a speech-bubble icon.
 3. Create `~/.config/hermes-gadget/config.json` from
    `/usr/share/hermes-gadget/config.example.json` and set `server` to your Hermes
@@ -30,5 +30,8 @@ It takes about ten minutes.
 | 10 | Plug in headphones during a reply | Sound moves to the headphones |
 | 11 | Hold ESC for three seconds | The app closes and the launcher is back |
 | 12 | Settings: microphone, speaker and display checks | The level moves when you speak; a tone plays; the colour bars look right |
+| 13 | Start the app and look at the bottom bar | For about six seconds its right end says "Fn+H for hotkeys" (in the screen's language), beside the bar's usual hint; Fn+H opens the key page |
+| 14 | F2, Gadget settings, down to Language; TAB until it says Deutsch | Menus, hints and the app's own screens (typing, key page, F2 menu, setup) are German with ä, ö, ü and ß, as sharp and as dense as the English ones |
+| 15 | TAB again to 中文, then to 日本語 | The app restarts for about a second each time the kind of font changes and comes back to the Language row; the characters are larger, on taller lines, and readable at arm's length; nothing is cut off or overlaps. TAB on to English: the dense screens are back |
 
 Report anything that looks or sounds wrong with the step number.

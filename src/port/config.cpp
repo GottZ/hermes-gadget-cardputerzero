@@ -127,6 +127,7 @@ bool load_config(const std::string& path, Config& cfg, std::string* error) {
   str(d, "device", cfg.display_device);
   num(d, "rotation", cfg.rotation);
   num(d, "font_scale", cfg.font_scale);
+  str(d, "font", cfg.font);
   str(d, "backlight", cfg.backlight);
   const auto& a = v["audio"];
   str(a, "backend", cfg.audio_backend);

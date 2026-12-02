@@ -27,11 +27,13 @@
 #include "setup_probe.hpp"
 #include "port/setup.hpp"
 #include "hg/app.hpp"
+#include "hg/font.hpp"
 #include "port/config.hpp"
 #include "port/control.hpp"
 #include "port/display.hpp"
 #include "port/evdev.hpp"
 #include "port/file_storage.hpp"
+#include "port/font_choice.hpp"
 #include "port/keys.hpp"
 #include "port/linux_system.hpp"
 #include "port/main_loop.hpp"
@@ -39,6 +41,7 @@
 #include "port/overlay.hpp"
 #include "port/png.hpp"
 #include "port/updater.hpp"
+#include "text/strings.hpp"
 
 #ifndef CZ_VERSION
 #define CZ_VERSION "0.0.0"
@@ -46,37 +49,19 @@
 #ifndef CZ_BOARD
 #define CZ_BOARD "cardputer-zero"
 #endif
+// The program holds this file twice, once per line pitch (src/launcher.cpp): each build's
+// entry has its own name.
+#ifndef CZ_ENTRY
+#define CZ_ENTRY cz_run
+#endif
+extern "C" int CZ_ENTRY(int argc, char** argv);
 
 namespace {
 
+constexpr uint32_t kStartHintMs = 6000;  // the "Fn+H for hotkeys" at the start
+
 std::atomic<bool> g_quit{false};
 void on_signal(int) { g_quit = true; }
-
-const char* kHelp =
-    "Hermes Gadget\n"
-    "TAB (hold)\ttalk; release sends\n"
-    "Space (hold)\ttalk, when no message is open\n"
-    "type\twrite a message\n"
-    "Enter\tsend / select / yes\n"
-    "Esc\tback: close, cancel, no\n"
-    "Esc (hold 3 s)\tleave the app\n"
-    "Fn+F / Fn+X\tscroll up / down\n"
-    "Fn+Z / Fn+C\tprevious / next\n"
-    "y / n\tanswer a question\n"
-    "1..6\tpick an answer\n"
-    "Ctrl+N\tnew conversation\n"
-    "F2 (Fn+2)\tmenu: Hermes connection, settings\n"
-    "F3 (Fn+3)\tHermes sessions\n"
-    "F4 (Fn+4)\twidgets\n"
-    "F5 (Fn+5)\tcamera: Tab takes a photo,\n"
-    "\tEnter sends it with a question\n"
-    "\t(type it, or hold Tab and speak)\n"
-    "F10 (Fn+0)\tscreen off / on\n"
-    "F12 (Fn+P)\tnext Hermes profile\n"
-    "Fn+U / Fn+I\tbrightness\n"
-    "Fn+S / Fn+D\tdevice volume, Fn+A mute\n"
-    "Fn+J\tscreenshot\n"
-    "Fn+H\tthis page";
 
 // evdev key names for the control socket's `key` command.
 const std::map<std::string, uint16_t>& key_names() {
@@ -170,12 +155,13 @@ int ctl_main(int argc, char** argv) {
 
 }  // namespace
 
-int main(int argc, char** argv) {
+int CZ_ENTRY(int argc, char** argv) {
   if (argc >= 2 && std::strcmp(argv[1], "ctl") == 0) return ctl_main(argc, argv);
 
   cz::Config cfg;
   std::string config_path;  // --config; empty: the default
   bool from_slot = false, slot_pending = false, headless = false;
+  bool resume_language = false;  // restarted for another font from the settings' Language row
   std::string server_override, state_override, launch_path = argv[0];
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
@@ -203,6 +189,8 @@ int main(int argc, char** argv) {
       slot_pending = true;
     } else if (a == "--launch-path") {
       next(launch_path);
+    } else if (a == "--resume-language") {
+      resume_language = true;
     }
   }
   // The first start of 0.1.1 takes over the default directories 0.1.0 used
@@ -262,6 +250,14 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "%s\n", err.c_str());
     return 2;
   }
+#if !HG_CJK_FONT
+  // The screen's language needs the other build's font: the launcher starts that one. Nothing
+  // is open yet but the lock, which the other build takes again.
+  if (cz::wide_font_wanted(cfg.font, storage.get("language").value_or("en"), cfg.state_dir)) {
+    ::close(lock_fd);
+    return cz::kOtherFont;
+  }
+#endif
 
   signal(SIGPIPE, SIG_IGN);
   struct sigaction sa{};
@@ -287,6 +283,7 @@ int main(int argc, char** argv) {
   if (!panel.open(&err)) sys.log_from(hg::LogLevel::Warn, "display", err + "; running without the panel");
   else if (panel.has_panel()) sys.log_from(hg::LogLevel::Info, "display", "panel " + panel.device_path());
   cz::Overlay overlay(panel);
+  overlay.set_bar_text([&app_ptr] { return app_ptr ? app_ptr->model().hint : std::string(); });
 
   // --- drivers (src/drivers.cpp) ---------------------------------------------------
   czd::Drivers drv(cfg, loop, sys, panel, [&] { return app_ptr; });
@@ -326,7 +323,7 @@ int main(int argc, char** argv) {
   std::vector<std::string> relaunch = {launch_path};
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
-    if (a == "--from-slot" || a == "--slot-pending") continue;
+    if (a == "--from-slot" || a == "--slot-pending" || a == "--resume-language") continue;
     if (a == "--launch-path") {
       ++i;
       continue;
@@ -409,6 +406,8 @@ int main(int argc, char** argv) {
   };
   app_ptr = &app;
   app.begin();
+  cz::set_language(app.language());  // the port's own screens speak the core's language
+  if (resume_language) app.open_settings_at_language();
   apply_sd_log();
   if (panel.has_panel()) panel.repaint();
   drv.start(app);
@@ -416,7 +415,7 @@ int main(int argc, char** argv) {
   // --- keyboard ----------------------------------------------------------------------
   cz::KeyHooks hooks;
   hooks.now = [&sys] { return sys.now_ms(); };
-  hooks.help_text = [] { return std::string(kHelp); };
+  hooks.help_text = [] { return std::string(cz::tr(cz::Str::KeysPage)); };
   hooks.toast = [&](const std::string& t) { overlay.toast(t, sys.now_ms()); };
   const std::string shot_dir = cfg.screenshot_dir.empty() ? cz::home_dir() + "/Pictures/Screenshots" : cfg.screenshot_dir;
   hooks.screenshot = [&] {
@@ -425,7 +424,7 @@ int main(int argc, char** argv) {
     std::string e;
     const bool ok = cz::make_private_dir(shot_dir) &&
                     cz::write_png_rgb565(path, px.data(), panel.info().width, panel.info().height, false, &e);
-    overlay.toast(ok ? "Screenshot saved" : "Screenshot failed", sys.now_ms());
+    overlay.toast(cz::tr(ok ? cz::Str::ScreenshotSaved : cz::Str::ScreenshotFailed), sys.now_ms());
     sys.log_from(ok ? hg::LogLevel::Info : hg::LogLevel::Warn, "shot", ok ? path : e);
   };
   // --- setup at the device, and the app's own menu (F2) ----------------------------------
@@ -452,6 +451,27 @@ int main(int argc, char** argv) {
     args.push_back(nullptr);
     execv(args[0], args.data());
     std::_Exit(75);
+  };
+  // The language on screen decides the font, and the font is a build of the app (font_choice.hpp):
+  // when the language now shown needs the other one, the program starts again and the launcher
+  // picks it. The settings come back at their Language row, where the user was.
+  std::string shown_language;
+  bool welcomed = false;  // Hermes has said hello on this run (server_text below)
+  auto follow_language = [&] {
+    cz::set_language(app.language());  // the port's own screens speak the core's language
+    // With the `language` setting on auto the screen is English until Hermes has named its
+    // language: that English is not a choice to follow. (The build this run started in is the
+    // one the language last shown needs.)
+    if (!welcomed && storage.get("language").value_or("en") == "auto") return;
+    const std::string code = hg::i18n::info(app.language()).code;
+    if (code == shown_language) return;
+    shown_language = code;
+    cz::write_shown_language(cfg.state_dir, code);
+    const bool wide = cfg.font == "wide" || cz::language_needs_wide(code);
+    if (wide == static_cast<bool>(HG_CJK_FONT)) return;
+    sys.log_from(hg::LogLevel::Info, "main", "language " + code + ": the other font");
+    if (app.settings_open()) relaunch.emplace_back("--resume-language");
+    relaunch_self();
   };
   czd::WsProbe probe(loop, [&app] { return app.device_id(); }, [&sys] { return sys.now_ms(); });
   // ESC on a screen the menu opened goes back to the menu, at the row it was left on.
@@ -491,23 +511,25 @@ int main(int argc, char** argv) {
   cz::AppMenu menu(menu_hooks);
   auto open_menu = [&] {
     std::vector<cz::AppMenu::Entry> e;
-    const std::string server = app.server_url().empty() ? std::string("not set") : app.server_url();
-    e.push_back({"Hermes connection", server, [&] { open_setup(false, true); }, ""});
-    e.push_back({"Gadget settings", "volume, screen, talk mode, checks", [&] {
+    using cz::Str;
+    using cz::tr;
+    const std::string server = app.server_url().empty() ? std::string(tr(Str::MenuNotSet)) : app.server_url();
+    e.push_back({tr(Str::MenuConnection), server, [&] { open_setup(false, true); }, ""});
+    e.push_back({tr(Str::MenuSettings), tr(Str::MenuSettingsDetail), [&] {
                    if (app.open_settings() && router) router->opened_from_menu();
                  },
                  ""});
-    e.push_back({"Forget pairing", "pair again with a new code", [&] {
+    e.push_back({tr(Str::MenuForget), tr(Str::MenuForgetDetail), [&] {
                    app.console("forget-key");
                    relaunch_self();
                  },
-                 "Forget this gadget's pairing? Hermes will show it a new pairing code."});
-    e.push_back({"Keys", "what every key does", [&] {
-                   overlay.open_help(kHelp);
+                 tr(Str::MenuForgetConfirm)});
+    e.push_back({tr(Str::MenuKeys), tr(Str::MenuKeysDetail), [&] {
+                   overlay.open_help(tr(Str::KeysPage));
                    if (router) router->opened_from_menu();
                  },
                  ""});
-    e.push_back({"Close", "back to Hermes", nullptr, ""});
+    e.push_back({tr(Str::MenuClose), tr(Str::MenuCloseDetail), nullptr, ""});
     menu.open(std::move(e), "Hermes Gadget " CZ_VERSION);
     overlay.open_page([&menu](hg::Canvas& c) { menu.paint(c); });
   };
@@ -536,9 +558,13 @@ int main(int argc, char** argv) {
   hooks.camera_prefix = cfg.camera_send_prefix;
   hooks.camera_prompt = cfg.camera_send_prompt;
   hooks.volume = drv.volume_key();
-  if (!hooks.volume && !hal.speaker) hooks.volume = [](int) { return std::string("No audio device"); };
+  if (!hooks.volume && !hal.speaker) hooks.volume = [](int) { return std::string(cz::tr(cz::Str::NoAudioDevice)); };
   cz::KeyRouter keys(app, overlay, hooks);
-  server_text = [&keys](const std::string& text) {
+  server_text = [&keys, &welcomed](const std::string& text) {
+    if (!welcomed && text.find("\"welcome\"") != std::string::npos) {
+      hg::json::Value m;
+      welcomed = hg::json::parse(text, m) && m["type"].as_string() == "welcome";
+    }
     if (!keys.awaiting_transcript() || text.find("\"transcript\"") == std::string::npos) return;
     hg::json::Value m;
     if (hg::json::parse(text, m) && m["type"].as_string() == "transcript") keys.on_transcript(m["text"].as_string());
@@ -676,6 +702,9 @@ int main(int argc, char** argv) {
   std::string net_detail;
   uint32_t net_checked = 0, sensors_at = 0, probation_from = sys.now_ms(), stuck_hint_at = sys.now_ms();
   if (app.server_url().empty()) open_setup(true);  // first start: set up at the device
+  // Where the keys are explained, for a moment at the right end of the hint bar. Not over the
+  // settings a change of font came back to.
+  else if (!resume_language) overlay.corner_hint(cz::tr(cz::Str::StartHint), sys.now_ms(), kStartHintMs);
   auto check_network = [&] {
     cz::NetState st;
     if (cfg.network == "always") {
@@ -687,7 +716,7 @@ int main(int argc, char** argv) {
     if (st.up != net_up || st.detail != net_detail || net_checked == 0) {
       net_up = st.up;
       net_detail = st.detail;
-      app.on_network(net_up, net_up ? net_detail : std::string("No network: connect Wi-Fi in Settings"));
+      app.on_network(net_up, net_up ? net_detail : std::string(cz::tr(cz::Str::NoNetwork)));
     }
   };
 
@@ -716,6 +745,7 @@ int main(int argc, char** argv) {
     }
     // A lost connection whose on_closed the full queue dropped still reaches the app.
     if (transport->take_lost()) app.on_transport_closed("disconnected");
+    follow_language();  // a key just changed it: before the next frame is drawn
     probe.tick();
     keys.tick();
     overlay.tick(now);
@@ -724,12 +754,13 @@ int main(int argc, char** argv) {
       const auto sc = app.screen();
       if (sc == hg::Screen::Offline || sc == hg::Screen::Connecting || sc == hg::Screen::Error ||
           sc == hg::Screen::Pairing) {
-        overlay.toast("F2: Hermes connection and settings", now, 5000);
+        overlay.toast(cz::tr(cz::Str::StuckHint), now, 5000);
         stuck_hint_at = now;
       }
     }
     drv.tick(app);
     app.tick();
+    follow_language();  // Hermes changed it (the screen.language action, or `auto` and its welcome)
     // An update on probation that never reached Hermes goes back to the previous version.
     if (updater && updater->pending_verify() && now - probation_from > cz::SlotUpdater::kProbationMs) {
       sys.log_from(hg::LogLevel::Warn, "update", "no Hermes within five minutes; going back");

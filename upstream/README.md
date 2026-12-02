@@ -110,3 +110,36 @@ and a sentence in docs/porting.md ("A non-ESP32 device") pointing at a native po
 the example of "Anything that can run C++17 can host the core". The CONTRIBUTING.md
 board checklist asks for the physical report first; this repository's
 docs/coverage.md and acceptance checklist are the material for it.
+
+## 0006 to 0008: German, Chinese and Japanese (patches, applied in this app since 0.1.4)
+
+Unlike the proposals above, these three are not waiting: the app is built with them
+([patches/sdk](../patches/sdk/README.md), applied to a copy of the core in the build
+tree). They are written so that they could go to the SDK, and have not been sent.
+
+- **`patches/sdk/core/0001-cjk-font-japanese-glyphs.patch`.** The 12x12 font covers Big5
+  and GB2312 level 1; Japanese text needs kana the table lacks (the long vowel mark
+  among them) and about 1,700 kanji written differently in Japan or outside both sets
+  (変, 読, 戻, 録, 択, 対, 応, 続, 気, 発 ...). A second table, looked up after the first, holds
+  what JIS X 0208 and the kana blocks add: 1,775 glyphs from the same font release's
+  Japanese variant, by the SDK's generator (extended in `patches/sdk/dev`). Chinese text
+  is unchanged; the first table regenerates byte for byte.
+- **`patches/sdk/core/0002-cjk-text-centred-on-its-rows.patch`.** With `HG_CJK_FONT` the
+  layouts in `ui.cpp` still centre text on the 5x7 glyph's 7 rows, while `Canvas::text()`
+  draws a 12-row cell with Latin letters at rows 3 to 9: a Chinese headline runs out of
+  its band, list bullets and icons sit above their text. `font::kTextRows` (7, or 12
+  with the font) replaces `kGlyphHeight` where a layout centres or makes room. Nothing
+  changes without the font.
+- **`patches/sdk/core/0003-i18n-german-chinese-japanese.patch`.** `Lang::De`, `Lang::Zh`
+  (Simplified), `Lang::Ja` with complete tables. Chinese and Japanese are offered only
+  in a build that can draw them (`i18n::offered`); `HG_I18N_OFFER_ALL` is for a port
+  that, like this one, restarts into such a build. Also `App::language()` and
+  `App::open_settings_at_language()`. The tables are made for 320x170: on round panels
+  and at font scale 2 some one-line texts are wider than the English ones (the SDK's
+  fit test lists them, a line per text and panel: 12 German, 16 Japanese, 1 Chinese), which a submission would
+  have to shorten first.
+- **Checked.** In an SDK checkout with these and `patches/sdk/dev`: `hg_core_tests`
+  739 cases, 1 failed (the fit test, panels other than 320x170); `hg_cjk_tests`, which
+  now also runs `test_i18n.cpp`, 21 cases, 2 failed (the same fit test, and "the talking
+  face's two-line caption", a test that was never built with the font before; whether it
+  fails there without these patches was not checked).

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "system_volume.hpp"
 
+#include "text/strings.hpp"
+
 #include <algorithm>
 
 namespace cz::audio {
@@ -25,9 +27,9 @@ SinkLevel level_after(const SinkLevel& now, VolumeKey key) {
 int core_percent(const SinkLevel& level) { return level.muted ? 0 : std::clamp(level.percent, 0, 100); }
 
 std::string volume_notice(const std::optional<SinkLevel>& level) {
-  if (!level) return "No audio device";
-  if (level->muted) return "Muted";
-  return "Volume " + std::to_string(std::clamp(level->percent, 0, 100)) + "%";
+  if (!level) return tr(Str::NoAudioDevice);
+  if (level->muted) return tr(Str::Muted);
+  return tr(Str::Volume, {std::to_string(std::clamp(level->percent, 0, 100))});
 }
 
 SystemVolume::SystemVolume(SinkMixer* mixer) : mixer_(mixer) {}

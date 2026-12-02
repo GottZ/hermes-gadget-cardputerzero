@@ -3,7 +3,9 @@
 //  - the composer: a full-screen text editor for a typed message (the
 //    CardputerZero has a keyboard, so typing is a first-class way to talk);
 //  - the key help page (Fn+H, as the store's key guide recommends);
-//  - a toast: one line over the hint bar for a moment ("Volume 60%").
+//  - a toast: one line over the hint bar for a moment ("Volume 60%");
+//  - a corner hint: a few words at the right end of the core's hint bar for a moment
+//    (after the start: "Fn+H for hotkeys").
 //
 // The core keeps drawing underneath; every flush of rows the overlay covers is
 // repainted with the overlay first, and closing it asks the core for a full
@@ -70,6 +72,17 @@ class Overlay final : public hg::Display {
   void end_toast();            // ESC: at once
   bool toast_showing() const { return !toast_.empty(); }
 
+  // --- corner hint ------------------------------------------------------------
+  // At the right end of the core's hint bar. While it is up the overlay draws that bar
+  // itself: the core's hint (set_bar_text tells what it is) moves to the middle of the space
+  // that is left, shortened with ".." if it has to be. A toast or a screen of the overlay
+  // covers it; the time runs on.
+  void set_bar_text(std::function<std::string()> text) { bar_text_ = std::move(text); }
+  void corner_hint(std::string text, uint32_t now_ms, uint32_t for_ms);
+  void end_corner_hint();
+  bool corner_hint_showing() const { return !corner_.empty(); }
+  const std::string& corner_text() const { return corner_; }
+
   bool active() const { return mode_ != Mode::None; }
 
  private:
@@ -78,6 +91,8 @@ class Overlay final : public hg::Display {
   void paint_compose(hg::Canvas& c);
   void paint_help(hg::Canvas& c);
   void paint_toast(hg::Canvas& c);
+  void paint_corner(hg::Canvas& c);
+  void corner_rows(int& y0, int& y1) const;
   void refresh();
   void toast_rows(int& y0, int& y1) const;
 
@@ -94,6 +109,9 @@ class Overlay final : public hg::Display {
   Painter painter_;
   std::string toast_;
   uint32_t toast_until_ = 0;
+  std::string corner_;
+  std::function<std::string()> bar_text_;
+  uint32_t corner_until_ = 0;
 };
 
 }  // namespace cz

@@ -158,9 +158,20 @@ class Recorder(EchoBrain):
 class LocalTarget:
     """The app as a process on this computer, headless, audio through files."""
 
-    def __init__(self, binary: Path, work: Path, server: str, mic_wav: Path):
+    def __init__(self, binary: Path, work: Path, server: str, mic_wav: Path, language: str = ""):
         self.binary, self.work = binary, work
         self.state = work / "state"
+        if language:
+            # The `language` setting as the core keeps it: the app comes up in it, in the
+            # build whose font writes it (src/port/font_choice.hpp).
+            self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+            # "auto:zh": the setting on auto, and Chinese as the language the screen was last in.
+            language, _, shown = language.partition(":")
+            store = self.state / "device.json"
+            store.write_text(json.dumps({"language": language}))
+            store.chmod(0o600)
+            if shown:
+                (self.state / "shown-language").write_text(shown + "\n")
         self.speaker_dir = work / "speaker"
         self.speaker_dir.mkdir(parents=True, exist_ok=True)
         self.sock = self.state / "control.sock"
@@ -419,7 +430,7 @@ async def scenario(run: Run, args) -> None:
     async def pairing():
         await run.wait_screen("pairing", timeout=20)
         code = run.status().get("pairing_code", "")
-        await run.shot("pairing")
+        await run.shot("pairing")  # with "Fn+H for hotkeys" at the right end of the hint bar: the app just started
         assert code, "no pairing code on screen"
         assert await b.approve(code), "the hub did not know the code"
         await run.wait_screen("ready", timeout=10)
@@ -602,6 +613,16 @@ async def scenario(run: Run, args) -> None:
         await run.key("F2")  # the app's menu
         await asyncio.sleep(0.3)
         await run.shot("menu")
+        await run.key("1")  # its "Hermes connection": the setup, with the address this run uses
+        await asyncio.sleep(0.3)
+        await run.shot("setup")
+        await run.key("ESC")  # nothing was typed: back to the menu
+        await asyncio.sleep(0.3)
+        await run.key("3")  # "Forget pairing" asks first
+        await asyncio.sleep(0.3)
+        await run.shot("menu-confirm")
+        await run.key("ESC")
+        await asyncio.sleep(0.2)
         await run.key("2")  # its "Gadget settings": the core's settings
         await run.wait_screen("settings")
         await run.shot("settings")
@@ -840,6 +861,47 @@ async def scenario(run: Run, args) -> None:
         assert int(after) > int(before or 0), (before, after)
         return f"app screenshots {before} -> {after}; launcher's newest {launcher!r}"
 
+    async def language_switch():
+        # Chinese and Japanese are drawn by the program's other build (src/launcher.cpp): choosing one
+        # restarts the app in it, and the settings come back at their Language row. Local runs only:
+        # the device run leaves the user's language alone.
+        if is_device:
+            return "host run only"
+        start = run.status().get("language", "en")
+        seen = []
+
+        async def switch(code: str, name: str):
+            end = time.monotonic() + 15
+            await asyncio.to_thread(run.t.ctl, "console set language " + code)
+            st = {}
+            while time.monotonic() < end:
+                await asyncio.sleep(0.2)
+                try:  # the control socket is gone for a moment while the program starts again
+                    st = await asyncio.to_thread(run.status)
+                    if st.get("language") == code and st.get("screen") == "settings" and st.get("paired"):
+                        break
+                except OSError:
+                    continue
+            assert st.get("language") == code, st.get("language")
+            assert st.get("screen") == "settings", st.get("screen")
+            assert st.get("paired"), "not back at Hermes"
+            await asyncio.sleep(0.6)
+            await run.shot(name)
+            seen.append(code)
+
+        await run.key("F2")
+        await asyncio.sleep(0.3)
+        await run.key("2")
+        await run.wait_screen("settings")
+        order = [c for c in ("ja", "de", "zh", "en") if c != start] + [start]
+        for code in order:
+            await switch(code, f"language-{code}")
+        await run.key("ESC")
+        await asyncio.sleep(0.3)
+        await run.key("ESC")
+        await run.wait_screen("ready")
+        return "settings came back in " + ", ".join(seen)
+
     steps = [
         ("pairing", pairing), ("hello capabilities", hello_caps), ("dashboard and widgets", dashboard),
         ("typed message and streamed reply", typed_message),
@@ -855,6 +917,7 @@ async def scenario(run: Run, args) -> None:
         ("infrared send and learn", ir_loop), ("camera preview", camera_preview),
         ("Fn+J screenshot", sysrq_screenshot),
         ("resting clock", resting_clock),
+        ("language: German, Chinese and Japanese, each in the build that writes it", language_switch),
         ("reconnect after the host goes away", reconnect),
         ("update over Hermes (probation, confirm)", update_over_hermes),
         ("the app's log (diag)", device_log),
@@ -912,6 +975,7 @@ async def main() -> int:
     ap.add_argument("--report", default="")
     ap.add_argument("--update-image", default="")
     ap.add_argument("--update-version", default="0.1.1")
+    ap.add_argument("--language", default="", help="run in this screen language (local target): en, es, de, zh, ja")
     args = ap.parse_args()
 
     out = Path(args.out)
@@ -935,7 +999,7 @@ async def main() -> int:
     url = f"ws://{args.listen}:{port}/gadget"
     print(f"hub on {url}")
     if args.target == "local":
-        target = LocalTarget(Path(args.binary), work, url, mic)
+        target = LocalTarget(Path(args.binary), work, url, mic, args.language)
     else:
         dest = args.target.split(":", 1)[1]
         if args.direct:

@@ -16,6 +16,10 @@ cmake -S . -B build/lead -G Ninja && ninja -C build/lead hermes-gadget
 .venv/bin/python tests/e2e/e2e.py --binary build/lead/hermes-gadget --out docs/screenshots/host
 ```
 
+`--language de` (or `es`, `zh`, `ja`) runs the same steps with the screen in that
+language; Chinese and Japanese then run in the program's build with the 12x12 font. One
+step changes the language while the app runs, through both builds and back.
+
 ## On a CardputerZero
 
 The app is installed from its package and started by the launcher, as a user

@@ -25,7 +25,9 @@ Files: third_party/hermes-gadget-sdk/*
 Copyright: 2026 Hermes Gadget SDK contributors
 License: Expat
 Comment: The SDK's portable device core (firmware/core), compiled into the
- binary unchanged. Source: https://github.com/Adolanium/hermes-gadget-sdk,
+ binary with this port's patches (patches/sdk/core in the app's source:
+ German, Chinese and Japanese text, Japanese glyphs, text centred on its
+ rows). Source: https://github.com/Adolanium/hermes-gadget-sdk,
  revision @SDK_REVISION@. The SDK's LICENSE, NOTICE, THIRD_PARTY_NOTICES.md
  and the license texts that concern the core are installed in
  /usr/share/doc/hermes-gadget/sdk/.

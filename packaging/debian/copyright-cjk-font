@@ -1,12 +1,14 @@
 
 Files: third_party/hermes-gadget-sdk/firmware/core/src/font_cjk_data.cpp
+ patches/sdk/core/0001-cjk-font-japanese-glyphs.patch
 Copyright: 2022 TakWolf
 License: OFL-1.1 and Cubic-11
  The full license texts are installed in
  /usr/share/doc/hermes-gadget/sdk/LICENSES/: Fusion-Pixel-OFL.txt,
  Ark-Pixel-OFL.txt, Cubic-11-License.txt and Galmuri-OFL.txt.
-Comment: 12x12 CJK glyphs generated from Fusion Pixel Font 12px monospaced,
- release 2026.10.25 (zh_tw and zh_hans), which merges Ark Pixel Font
- (OFL 1.1, 2021 TakWolf), Cubic 11 (its own free license, with JF Dot M+H 12
- and M+ BITMAP FONTS) and Galmuri (OFL 1.1, 2019-2025 Lee Minseo). Compiled in
- only because this build set HG_CJK_FONT=ON.
+Comment: 12x12 glyphs for Chinese and Japanese, generated from Fusion Pixel Font
+ 12px monospaced, release 2026.10.25 (the SDK's table from the variants zh_tw and
+ zh_hans; the Japanese glyphs it lacks, in the patch, from the variant ja), which
+ merges Ark Pixel Font (OFL 1.1, 2021 TakWolf), Cubic 11 (its own free license,
+ with JF Dot M+H 12 and M+ BITMAP FONTS) and Galmuri (OFL 1.1, 2019-2025 Lee
+ Minseo). Drawn by the program's build for Chinese and Japanese.

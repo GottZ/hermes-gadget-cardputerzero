@@ -1,5 +1,7 @@
 #include "setup_probe.hpp"
 
+#include "text/strings.hpp"
+
 #include "hg/json.hpp"
 
 namespace czd {
@@ -31,11 +33,11 @@ void WsProbe::start(const std::string& url, const std::string& token, Done done)
       hg::json::Value m;
       if (!hg::json::parse(text, m)) return;
       const std::string& type = m["type"].as_string();
-      if (type == "challenge") return finish(true, "OK: a Hermes gadget hub answered");
+      if (type == "challenge") return finish(true, cz::tr(cz::Str::TestOk));
       if (type == "error") {
         const std::string& code = m["code"].as_string();
-        if (code == "bad_token") return finish(false, "Hermes refused the access token");
-        return finish(false, "Hermes said: " + (m["message"].as_string().empty() ? code : m["message"].as_string()));
+        if (code == "bad_token") return finish(false, cz::tr(cz::Str::TestBadToken));
+        return finish(false, cz::tr(cz::Str::TestHermesSaid, {m["message"].as_string().empty() ? code : m["message"].as_string()}));
       }
     });
   };
@@ -50,7 +52,7 @@ void WsProbe::start(const std::string& url, const std::string& token, Done done)
 }
 
 void WsProbe::tick() {
-  if (active_ && now_() - started_ > kTimeoutMs) finish(false, "No answer from a gadget hub in time");
+  if (active_ && now_() - started_ > kTimeoutMs) finish(false, cz::tr(cz::Str::TestNoAnswer));
 }
 
 void WsProbe::finish(bool ok, std::string message) {

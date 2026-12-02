@@ -1,5 +1,7 @@
 #include "keys.hpp"
 
+#include "text/strings.hpp"
+
 #include <linux/input-event-codes.h>
 
 #include <algorithm>
@@ -113,7 +115,7 @@ void KeyRouter::step_volume(int delta) {
     v = std::clamp(v + delta, 0, 100);
   }
   hooks_.console("set volume " + std::to_string(v));
-  if (hooks_.toast) hooks_.toast(v ? "Volume " + std::to_string(v) + "%" : std::string("Muted"));
+  if (hooks_.toast) hooks_.toast(v ? tr(Str::Volume, {std::to_string(v)}) : std::string(tr(Str::Muted)));
 }
 
 void KeyRouter::step_brightness(int delta) {
@@ -121,7 +123,7 @@ void KeyRouter::step_brightness(int delta) {
   int v = cur.empty() ? 100 : std::atoi(cur.c_str());  // hg::App's default brightness
   v = std::clamp(v + delta, 10, 100);  // never fully dark from a key: the screen timeout does that
   hooks_.console("set brightness " + std::to_string(v));
-  if (hooks_.toast) hooks_.toast("Brightness " + std::to_string(v) + "%");
+  if (hooks_.toast) hooks_.toast(tr(Str::Brightness, {std::to_string(v)}));
 }
 
 void KeyRouter::press(uint16_t code, bool repeat) {
@@ -161,7 +163,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
     }
     if (composing) return;  // a draft stays open; TAB does nothing over it
     if (hooks_.has_mic && !hooks_.has_mic()) {
-      if (hooks_.toast) hooks_.toast("No microphone here: type your message");
+      if (hooks_.toast) hooks_.toast(tr(Str::NoMicrophone));
       return;
     }
     talk_key_ = code;
@@ -228,7 +230,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
   // Chords.
   if (ctrl_ && code == KEY_N) {
     const std::string r = hooks_.console("new-session");
-    if (hooks_.toast) hooks_.toast(r.rfind("@ok", 0) == 0 ? "New session" : "Not connected");
+    if (hooks_.toast) hooks_.toast(tr(r.rfind("@ok", 0) == 0 ? Str::NewSession : Str::NotConnected));
     return;
   }
   if (ctrl_ && code == KEY_C) return back();
@@ -240,7 +242,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
   if (code == KEY_ENTER && app_.camera_open() && hooks_.camera_shot && hooks_.camera_shot()) {
     if (repeat) return;
     if (!app_.online() || !app_.paired()) {
-      if (hooks_.toast) hooks_.toast("Not connected: the photo was not sent");
+      if (hooks_.toast) hooks_.toast(tr(Str::PhotoNotConnected));
       return;
     }
     if (!hooks_.camera_send || !hooks_.camera_send(kPhotoAskMs)) return;
@@ -249,8 +251,8 @@ void KeyRouter::press(uint16_t code, bool repeat) {
     app_.close_camera();
     photo_ask_ = true;
     const bool mic = !hooks_.has_mic || hooks_.has_mic();
-    ov_.open_composer("Ask about the photo", mic ? "Type, or hold Tab" : "Type your question",
-                      mic ? "Enter send  hold Tab speak  Esc drop" : "Enter send  Esc drop");
+    ov_.open_composer(tr(Str::PhotoAskTitle), tr(mic ? Str::PhotoAskTypeOrSpeak : Str::PhotoAskType),
+                      tr(mic ? Str::PhotoAskFooterMic : Str::PhotoAskFooter));
     return;
   }
 
@@ -294,7 +296,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
       return;
     case KEY_BACKSPACE: return back();
     case KEY_ENTER:
-      if (can_type()) return ov_.open_composer("Message to Hermes");
+      if (can_type()) return ov_.open_composer(tr(Str::ComposeTitle));
       return pulse(hg::Button::Talk);  // select, yes, pick
     default: break;
   }
@@ -313,7 +315,7 @@ void KeyRouter::press(uint16_t code, bool repeat) {
   const char c = key_char(code, shift_);
   if (!c) return;
   if (can_type()) {
-    ov_.open_composer("Message to Hermes");
+    ov_.open_composer(tr(Str::ComposeTitle));
     ov_.insert(c);
     return;
   }
@@ -346,11 +348,11 @@ void KeyRouter::release(uint16_t code) {
 
 void KeyRouter::send_photo(const std::string& question) {
   if (!app_.online() || !app_.paired() || !hooks_.camera_send || !hooks_.camera_send(kPhotoFetchMs))
-    return drop_photo("Not connected: the photo was not sent");
+    return drop_photo(tr(Str::PhotoNotConnected));
   const std::string& q = question.find_first_not_of(" \t\r\n") == std::string::npos ? hooks_.camera_prompt : question;
   app_.submit_text(hooks_.camera_prefix + " " + q);
   if (hooks_.echo) hooks_.echo(q);  // the screen shows the question, not the words before it
-  if (hooks_.toast) hooks_.toast("Photo sent to Hermes");
+  if (hooks_.toast) hooks_.toast(tr(Str::PhotoSent));
 }
 
 void KeyRouter::drop_photo(const char* notice) {
@@ -363,13 +365,13 @@ void KeyRouter::drop_photo(const char* notice) {
 void KeyRouter::on_transcript(const std::string& text) {
   if (!photo_voice_) return;
   photo_voice_ = false;
-  if (text.find_first_not_of(" \t\r\n") == std::string::npos) return drop_photo("Nothing heard: the photo was not sent");
+  if (text.find_first_not_of(" \t\r\n") == std::string::npos) return drop_photo(tr(Str::PhotoNothingHeard));
   if (app_.in_turn()) pulse(hg::Button::Cancel);  // the turn the bare recording began
   // Hermes drops a message that arrives while it is still stopping that turn: the question
   // follows from tick() a moment later.
   photo_resend_ = text;
   photo_resend_at_ = hooks_.now() + kPhotoResendMs;
-  if (hooks_.toast) hooks_.toast("Sending your question with the photo");
+  if (hooks_.toast) hooks_.toast(tr(Str::PhotoSendingQuestion));
 }
 
 void KeyRouter::opened_from_menu() {
@@ -454,11 +456,11 @@ void KeyRouter::tick() {
   // The notice stays while the photo does: the core draws a photo once, so a notice that
   // went earlier would leave its rows behind on it.
   const bool shot = app_.camera_open() && hooks_.camera_shot && hooks_.camera_shot();
-  if (shot && !shot_hinted_) ov_.toast("Enter: send to Hermes   Tab: retake", hooks_.now(), kShotHintMs);
+  if (shot && !shot_hinted_) ov_.toast(tr(Str::PhotoKeys), hooks_.now(), kShotHintMs);
   if (!shot && shot_hinted_) ov_.end_toast();
   shot_hinted_ = shot;
   // The question's composer closed without Enter (ESC, Ctrl+C, another screen): no photo goes.
-  if (photo_ask_ && !ov_.composing()) drop_photo("Photo dropped");
+  if (photo_ask_ && !ov_.composing()) drop_photo(tr(Str::PhotoDropped));
   // A spoken question that never became a turn (too short, cancelled): the same.
   if (!photo_resend_.empty() && static_cast<int32_t>(hooks_.now() - photo_resend_at_) >= 0 && !app_.in_turn()) {
     const std::string question = std::move(photo_resend_);
@@ -468,7 +470,7 @@ void KeyRouter::tick() {
   if (photo_voice_) {
     if (talk_key_ || app_.in_turn()) photo_voice_idle_at_ = 0;
     else if (!photo_voice_idle_at_) photo_voice_idle_at_ = hooks_.now() | 1u;
-    else if (hooks_.now() - photo_voice_idle_at_ >= kPhotoVoiceIdleMs) drop_photo("Nothing heard: the photo was not sent");
+    else if (hooks_.now() - photo_voice_idle_at_ >= kPhotoVoiceIdleMs) drop_photo(tr(Str::PhotoNothingHeard));
   }
   if (!repeat_code_) return;
   const uint32_t now = hooks_.now();

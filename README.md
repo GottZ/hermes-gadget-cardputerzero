@@ -8,8 +8,10 @@ and pictures from your agent, confirmation questions you answer with a key, and 
 device's camera, motion sensor, battery and infrared offered to the agent as tools.
 
 Built on the [Hermes Gadget SDK](https://github.com/Adolanium/hermes-gadget-sdk) by
-Adolanium (MIT): the app runs the SDK's device core unchanged and adds the
-CardputerZero port around it (display, keyboard, audio, sensors, packaging).
+Adolanium (MIT): the app runs the SDK's device core and adds the CardputerZero port
+around it (display, keyboard, audio, sensors, packaging).
+
+The screen speaks English, Spanish, German, Chinese and Japanese.
 
 ![First start: the setup](docs/screenshots/device-setup/01-setup-first-start.png)
 ![Ready](docs/screenshots/device/02-ready.png)
@@ -67,6 +69,34 @@ Later, **F2** opens the app's menu: the Hermes connection, the gadget's settings
 The settings are stored in `~/.config/hermes-gadget/config.json` (`server`, `name`,
 `token`; written 0600), so they can also be set over SSH.
 
+## Languages
+
+The device's own text (menus, hints, status, the key page, the setup) is in English,
+Spanish, German (Deutsch), Chinese (中文, Simplified) or Japanese (日本語): F2, *Gadget
+settings*, *Language*; TAB steps to the next one, and after the last comes *Automatic*,
+which follows the language your Hermes is set to. Replies come from Hermes in whatever
+language it answers in. The app's own screens (typing, key page, menu, setup) have no
+Spanish text yet and stay English there.
+
+English, Spanish and German use the small 5x7 letters on 9 px lines. Chinese and
+Japanese need larger characters (12x12, on 13 px lines), which leaves fewer lines on the
+screen, so the app switches to them only for these two languages: choosing one restarts
+the app for a second and comes back to the settings where you were. Replies in Chinese or
+Japanese are readable only in that mode; with `"display": {"font": "wide"}` in
+`~/.config/hermes-gadget/config.json` the app always uses it, whatever the language.
+
+For a moment after the start, the right end of the bottom bar says where the keys are
+explained: **Fn+H for hotkeys**.
+
+![German](docs/screenshots/languages/de-ready.png)
+![German settings](docs/screenshots/languages/de-settings.png)
+![Chinese](docs/screenshots/languages/zh-ready.png)
+![Chinese settings](docs/screenshots/languages/zh-settings.png)
+![Japanese](docs/screenshots/languages/ja-ready.png)
+![Japanese key page](docs/screenshots/languages/ja-help.png)
+
+*From the end-to-end run on a PC (`tests/e2e/e2e.py --language de|zh|ja`).*
+
 ## Keys
 
 | Key | Does |
@@ -105,8 +135,12 @@ qemu or on a CardputerZero: [tests/e2e/README.md](tests/e2e/README.md).
 
 ## How it is built
 
-The SDK is a git submodule at a pinned commit; its portable core (`firmware/core`) is
-compiled unchanged. Around it, this repository adds a native Linux port: the panel
+The SDK is a git submodule at a pinned commit. Its portable core (`firmware/core`) is
+compiled from a copy in the build tree that carries three patches of this port
+([patches/sdk](patches/sdk/README.md): German, Chinese and Japanese, the Japanese glyphs
+the SDK's font lacks, and text centred on its rows with that font); the submodule itself
+is never changed. The program holds the app twice, once per line pitch, and starts the one
+the language needs. Around the core, this repository adds a native Linux port: the panel
 through its fbdev emulation, the keyboard through evdev, PulseAudio (PipeWire) for the
 microphone and speaker with an automatic gain for the CardputerZero's quiet capture
 path, Opus for replies, the battery gauge, backlight, IMU, headphone jack, infrared and

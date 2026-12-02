@@ -21,6 +21,9 @@ app implements the item and how it was checked, on 2026-11-30.
 |---|---|---|
 | Unit tests (host) | port 52, net 39 (35 without TLS), audio 63, periph 48 cases; 0 failed (audio with `tests/audio/pulse_server.sh`: the same 63 against a PipeWire null sink) | `ctest` in a host build; net also under ASan/UBSan/TSan |
 | SDK core tests (host, unchanged core) | 738 cases, 0 failed | `hg_core_tests` at the pinned commit |
+| SDK core tests with this port's patches (0.1.4) | 739 cases, 1 failed; with the 12x12 font 21 cases, 2 failed. All failures are one-line texts of the new languages (and two Spanish ones) that are wider than a round or font-scale-2 panel, none on 320x170, and a caption test that was never run with that font before | `hg_core_tests`, `hg_cjk_tests` in an SDK checkout with `patches/sdk/core` and `patches/sdk/dev` |
+| Unit tests of 0.1.4 (host) | port 67 and, in the wide build, 16 cases; net, audio, periph as above; 0 failed | `ctest` in a host build |
+| E2E host in English, German, Chinese, Japanese (0.1.4) | 30 of 30 steps in each language, the step that changes the language through both builds included | `tests/e2e/e2e.py --language de|zh|ja` |
 | E2E host (`tests/e2e/e2e.py`) | 28 of 28 steps | [screenshots/host](screenshots/host) |
 | E2E arm64 under qemu | 28 of 28 steps | [screenshots/qemu](screenshots/qemu) |
 | E2E on the CardputerZero (final run) | 28 of 28 steps; plus 3 of 3 (colour face, resting clock) | [screenshots/device](screenshots/device) |
@@ -114,7 +117,7 @@ app implements the item and how it was checked, on 2026-11-30.
 | Your own face (`gadget-face.bin`) | R | same `face` path as above |
 | Settings menu; hardware checks | D (menu) · D·U (12) | microphone/speaker/display checks in the menu need a person |
 | Screen timeout | D | dim, dark, any key wakes |
-| Device language; Chinese text | R | core; the CJK font is a build option (`HG_CJK_FONT`), off |
+| Device language; Chinese text | H | English, Spanish, German, Chinese, Japanese; German, Chinese and Japanese are this port's patches to the core. The 12x12 font is a second build inside the program, used for Chinese and Japanese (DESIGN.md, "Languages and two line pitches") |
 | Battery indicator, estimate, low battery alert, charging screen, full notice | D (readings) · R (screens) | readings at the hub; the alert screens need a discharging battery |
 | Power off | R | `systemctl poweroff` as the user; polkit decides; not executed |
 | Screen off with PWR | R | F10 calls the core's power key; not run on the device |

@@ -1,5 +1,9 @@
 #include "setup.hpp"
 
+#include "hg/font.hpp"
+#include "metrics.hpp"
+#include "text/strings.hpp"
+
 #include <linux/input-event-codes.h>
 
 #include <algorithm>
@@ -50,11 +54,11 @@ ServerAddress normalize_server(std::string_view input) {
   ServerAddress r;
   std::string s = trim(input);
   if (s.empty()) {
-    r.error = "Type the address of your Hermes";
+    r.error = tr(Str::AddrEmpty);
     return r;
   }
   if (s.find_first_of(" \t@") != std::string::npos) {
-    r.error = "No spaces or @ in the address";
+    r.error = tr(Str::AddrSpaces);
     return r;
   }
   bool tls = false;
@@ -63,7 +67,7 @@ ServerAddress normalize_server(std::string_view input) {
   else if (starts_with_ci(s, "https://")) tls = true, s = s.substr(8);
   else if (starts_with_ci(s, "http://")) s = s.substr(7);
   else if (s.find("://") != std::string::npos) {
-    r.error = "Use ws:// or wss://";
+    r.error = tr(Str::AddrScheme);
     return r;
   }
   const size_t slash = s.find('/');
@@ -72,21 +76,21 @@ ServerAddress normalize_server(std::string_view input) {
   if (!authority.empty() && authority[0] == '[') {
     const size_t close = authority.find(']');
     if (close == std::string::npos) {
-      r.error = "An IPv6 address needs its closing ]";
+      r.error = tr(Str::AddrV6Bracket);
       return r;
     }
     host = authority.substr(0, close + 1);
     const std::string rest = authority.substr(close + 1);
     if (!rest.empty()) {
       if (rest[0] != ':') {
-        r.error = "Write the port as [address]:port";
+        r.error = tr(Str::AddrV6Port);
         return r;
       }
       port = rest.substr(1);
     }
     for (char c : host.substr(1, host.size() - 2))
       if (!std::isxdigit(static_cast<unsigned char>(c)) && c != ':' && c != '.') {
-        r.error = "Not an IPv6 address";
+        r.error = tr(Str::AddrV6Bad);
         return r;
       }
   } else {
@@ -95,18 +99,18 @@ ServerAddress normalize_server(std::string_view input) {
     if (colon != std::string::npos) port = authority.substr(colon + 1);
     for (char c : host)
       if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.' && c != '-' && c != '_') {
-        r.error = std::string("The name can't contain '") + c + "'";
+        r.error = tr(Str::AddrBadChar, {std::string_view(&c, 1)});
         return r;
       }
   }
   if (host.empty() || host == "[]") {
-    r.error = "The address has no host name";
+    r.error = tr(Str::AddrNoHost);
     return r;
   }
   if (!port.empty()) {
     if (port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos || std::stoi(port) < 1 ||
         std::stoi(port) > 65535) {
-      r.error = "The port must be a number up to 65535";
+      r.error = tr(Str::AddrBadPort);
       return r;
     }
   } else {
@@ -119,16 +123,16 @@ ServerAddress normalize_server(std::string_view input) {
 }
 
 std::string describe_connect_failure(std::string_view why) {
-  if (contains(why, "invalid URL") || contains(why, "invalid address")) return "That address is not valid";
-  if (contains(why, "DNS lookup")) return "The name does not resolve; check it or use the IP address";
-  if (contains(why, "refused")) return "Nothing answers on that port; is Hermes running?";
-  if (contains(why, "unreachable") || contains(why, "No route")) return "Host unreachable from this network";
-  if (contains(why, "timeout") || contains(why, "timed out")) return "No answer; the host may be off or blocked";
-  if (contains(why, "wss:// is not available")) return "This build has no TLS for wss://";
-  if (contains(why, "TLS") || contains(why, "certificate")) return "TLS failed: certificate not trusted, or not wss://";
+  if (contains(why, "invalid URL") || contains(why, "invalid address")) return tr(Str::FailInvalid);
+  if (contains(why, "DNS lookup")) return tr(Str::FailDns);
+  if (contains(why, "refused")) return tr(Str::FailRefused);
+  if (contains(why, "unreachable") || contains(why, "No route")) return tr(Str::FailUnreachable);
+  if (contains(why, "timeout") || contains(why, "timed out")) return tr(Str::FailTimeout);
+  if (contains(why, "wss:// is not available")) return tr(Str::FailNoTls);
+  if (contains(why, "TLS") || contains(why, "certificate")) return tr(Str::FailTls);
   if (contains(why, "handshake failed") || contains(why, "HTTP"))
-    return "Something answers, but not the gadget plugin (port or path?)";
-  if (contains(why, "Network is unreachable") || contains(why, "no network")) return "No network: connect Wi-Fi in Settings";
+    return tr(Str::FailNotPlugin);
+  if (contains(why, "Network is unreachable") || contains(why, "no network")) return tr(Str::NoNetwork);
   return std::string(why);
 }
 
@@ -188,7 +192,7 @@ bool SetupScreen::key(const Key& k) {
         // Back, but typed changes are not lost without a word: the screen says so, Enter saves.
         discard_asked_ = true;
         focus_ = Save;
-        status_ = "Not saved: Enter saves, Esc discards";
+        status_ = tr(Str::SetupNotSaved);
         tone_ = Tone::Bad;
         changed();
         return true;
@@ -243,7 +247,7 @@ void SetupScreen::run_test() {
     return;
   }
   testing_ = true;
-  status_ = "Testing " + a.url + " ...";
+  status_ = tr(Str::SetupTesting, {a.url});
   tone_ = Tone::Plain;
   changed();
   const uint32_t id = ++test_id_;
@@ -280,18 +284,22 @@ void SetupScreen::do_save() {
 }
 
 void SetupScreen::paint(hg::Canvas& c) const {
+  // The numbers are the narrow build's and the wide build's (metrics.hpp). Labels, buttons,
+  // status and hint may be in the 12x12 font and take its 13 px; what is typed into a field
+  // is 5x7 letters and keeps its 20 px.
+  using ui::pick;
   const int W = c.width(), H = c.height();
   c.fill_rect(0, 0, W, H, kBg);
   c.fill_rect(0, 0, W, 16, kBar);
-  c.text(6, 3, first_run_ ? "Set up: connect to your Hermes" : "Hermes connection", 1, kText);
-  static const char* const kLabels[] = {"Hermes address", "Gadget name", "Access token (optional)"};
-  int y = 19;
+  c.text(6, pick(3, 2), tr(first_run_ ? Str::SetupTitleFirst : Str::SetupTitle), 1, kText);
+  static constexpr Str kLabels[] = {Str::SetupAddress, Str::SetupName, Str::SetupToken};
+  int y = pick(19, 17);
   for (int i = Address; i <= Token; ++i) {
     const bool on = focus_ == i;
-    std::string label = kLabels[i];
-    if (i == Token) label += show_token_ ? "  Ctrl+T hide" : "  Ctrl+T show";
+    std::string label = tr(kLabels[i]);
+    if (i == Token) label += std::string("  ") + tr(show_token_ ? Str::SetupTokenHide : Str::SetupTokenShow);
     c.text(6, y, label, 1, on ? kAccent : kDim);
-    y += 10;
+    y += pick(10, 13);
     c.fill_rect(4, y, W - 8, 20, kField);
     if (on) c.rect(4, y, W - 8, 20, kAccent);
     const TextField& f = fields_[i];
@@ -299,25 +307,28 @@ void SetupScreen::paint(hg::Canvas& c) const {
     if (i == Token && !show_token_) shown.assign(f.text.size(), '*');
     const size_t from = visible_from(shown, on ? f.cursor : 0, W - 16, 2);
     const std::string part = shown.substr(from, static_cast<size_t>((W - 16) / 12));
-    if (shown.empty() && i == Address && !on)
-      c.text(8, y + 2, "host or host:port", 2, kFaint);
-    else
-      c.text(8, y + 2, part, 2, kText);
+    if (shown.empty() && i == Address && !on) {
+      if (ui::kWide) c.text(8, y + 4, tr(Str::SetupAddressHint), 1, kFaint);  // 24 rows would not fit the field
+      else c.text(8, y + 2, tr(Str::SetupAddressHint), 2, kFaint);
+    } else {
+      c.text(8, ui::ascii_at(y + 2, 2), part, 2, kText);
+    }
     if (on) c.fill_rect(8 + static_cast<int>(f.cursor - from) * 12, y + 17, 10, 2, kAccent);
-    y += 23;
+    y += pick(23, 22);
   }
   // Buttons.
-  static const char* const kButtons[] = {"Test", "Save", "Cancel"};
+  static constexpr Str kButtons[] = {Str::SetupTest, Str::SetupSave, Str::SetupCancel};
   int x = 6;
+  const int button_h = pick(13, 15);
   for (int b = Test; b < items(); ++b) {
-    const char* t = kButtons[b - Test];
+    const char* t = tr(kButtons[b - Test]);
     const int w = hg::Canvas::text_width(t, 1) + 16;
     const bool on = focus_ == b;
-    c.fill_rect(x, y, w, 13, on ? kAccent : kBar);
-    c.text(x + 8, y + 3, t, 1, on ? kBg : kText);
+    c.fill_rect(x, y, w, button_h, on ? kAccent : kBar);
+    c.text(x + 8, y + pick(3, 1), t, 1, on ? kBg : kText);
     x += w + 6;
   }
-  y += 16;
+  y += pick(16, 17);
   // Status, or what the address becomes.
   std::string line = status_;
   uint16_t colour = tone_ == Tone::Good ? kGreen : tone_ == Tone::Bad ? kRed : kDim;
@@ -326,15 +337,15 @@ void SetupScreen::paint(hg::Canvas& c) const {
     line = a.ok ? "-> " + a.url : a.error;
     colour = a.ok ? kDim : kRed;
   }
-  if (line.size() > 52) line = line.substr(0, 51) + ".";
+  if (hg::font::length(line) > 52) line = line.substr(0, hg::font::prefix(line, 51)) + ".";
   c.text(6, y, line, 1, colour);
   // Keys that help here.
-  const char* hint = focus_ == Address ? "Sym+S :  Sym+N /  Sym+B .  Sym+R -  Fn+F/X move"
-                     : focus_ <= Token  ? "Enter next  Fn+F/X move  Ctrl+U clear"
-                                        : first_run_ ? "Enter select  Fn+Z/C move  hold Esc quit"
-                                                     : "Enter select  Fn+Z/C move  Esc back";
-  c.fill_rect(0, H - 12, W, 12, kBar);
-  c.text(6, H - 10, hint, 1, kDim);
+  const Str hint = focus_ == Address ? Str::SetupKeysAddress
+                   : focus_ <= Token  ? Str::SetupKeysField
+                                      : first_run_ ? Str::SetupKeysButtonsFirst : Str::SetupKeysButtons;
+  const int bar_h = pick(12, 16);
+  c.fill_rect(0, H - bar_h, W, bar_h, kBar);
+  c.text(6, H - bar_h + 2, tr(hint), 1, kDim);
 }
 
 // --- app menu ----------------------------------------------------------------------
@@ -408,32 +419,35 @@ bool AppMenu::key(const Key& k) {
 }
 
 void AppMenu::paint(hg::Canvas& c) const {
+  using ui::pick;  // the narrow build's number and the wide build's (metrics.hpp)
   const int W = c.width(), H = c.height();
   c.fill_rect(0, 0, W, H, kBg);
   c.fill_rect(0, 0, W, 16, kBar);
-  c.text(6, 3, title_, 1, kText);
-  int y = 20;
+  c.text(6, pick(3, 2), title_, 1, kText);
+  int y = pick(20, 19);
   for (size_t i = 0; i < entries_.size(); ++i) {
     const bool on = static_cast<int>(i) == sel_;
-    if (on) c.fill_rect(2, y - 2, W - 4, 24, kBar);
+    if (on) c.fill_rect(2, y - pick(2, 1), W - 4, pick(24, 27), kBar);
     c.text(8, y, std::to_string(i + 1) + " " + entries_[i].label, 1, on ? kAccent : kText);
-    c.text(20, y + 11, entries_[i].detail, 1, kDim);
-    y += 25;
+    c.text(20, y + pick(11, 13), entries_[i].detail, 1, kDim);
+    y += pick(25, 27);
   }
   if (confirming_) {
     const std::string& q = entries_[static_cast<size_t>(sel_)].confirm;
-    c.fill_rect(10, 52, W - 20, 62, kBar);
-    c.rect(10, 52, W - 20, 62, kRed);
+    const int box_y = pick(52, 40), box_h = pick(62, 78);
+    c.fill_rect(10, box_y, W - 20, box_h, kBar);
+    c.rect(10, box_y, W - 20, box_h, kRed);
     auto lines = hg::wrap_text(q, (W - 36) / 6);
-    int ly = 60;
+    int ly = box_y + pick(8, 7);
     for (const auto& l : lines) {
       c.text(18, ly, l, 1, kText);
-      ly += 10;
+      ly += pick(10, 13);
     }
-    c.text(18, 100, "Enter: yes    Esc: no", 1, kAccent);
+    c.text(18, box_y + pick(48, 60), tr(Str::MenuYesNo), 1, kAccent);
   }
-  c.fill_rect(0, H - 12, W, 12, kBar);
-  c.text(6, H - 10, "Fn+F/X move  Enter open  Esc back", 1, kDim);
+  const int bar_h = pick(12, 16);
+  c.fill_rect(0, H - bar_h, W, bar_h, kBar);
+  c.text(6, H - bar_h + 2, tr(Str::MenuFooter), 1, kDim);
 }
 
 }  // namespace cz
