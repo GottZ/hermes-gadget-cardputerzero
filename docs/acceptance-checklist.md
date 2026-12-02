@@ -38,11 +38,11 @@ Report anything that looks or sounds wrong with the step number.
 
 ## 0.1.5 at a device
 
-0.1.5 ran on a PC and under qemu only ([coverage.md](coverage.md)). At a CardputerZero,
-first by machine: the end-to-end run against the device (`tests/e2e/e2e.py --target ssh:...
---direct /usr/bin/hermes-gadget`, [tests/e2e/README.md](../tests/e2e/README.md)), which now
-works the profile grid with the keys and looks for a thumbnail in it; with an update image
-(`--update-image`, see there) once as the ESP32 envelope and once as HGIMG1. Then by hand:
+By machine, 0.1.5 ran on a CardputerZero on 2026-12-03 ([coverage.md](coverage.md)): the
+end-to-end run against the device (`tests/e2e/e2e.py --target ssh:... --direct
+/usr/bin/hermes-gadget`, [tests/e2e/README.md](../tests/e2e/README.md)), which works the
+profile grid with the keys and looks for a thumbnail in it, and an update image
+(`--update-image`) once as the ESP32 envelope and once as HGIMG1. What is left is by hand:
 
 | # | Do | Expect |
 |---|---|---|

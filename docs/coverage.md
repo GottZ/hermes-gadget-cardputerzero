@@ -4,14 +4,21 @@ Reference: the SDK at the pinned commit `32ce707` (`main` after the merges of
 2026-12-02; `docs/features.md`, `docs/protocol.md`, `firmware/core/include/hg/hal.hpp`).
 Every row says where this app implements the item and how it was checked.
 
-**0.1.5 has not run on a CardputerZero.** The device is not reachable for this release.
-Everything 0.1.5 changes (the SDK at `32ce707` with no patches, ESC in the settings and
-the CANCEL hold through the core's profile fields, the profile grid with its thumbnails,
-HGIMG1 update images, the German "Optionen") ran on the x86-64 host (**H**) and with the
-arm64 build under qemu (**Q**) only. A **D** or **D·U** level below comes from the device
-runs of 0.1.1 (2026-11-30) and 0.1.4 (2026-12-02) with the SDK at `1178e2ec`; those runs
-were not repeated for 0.1.5. What to do at a device for 0.1.5 is in the
-[acceptance checklist](acceptance-checklist.md), "0.1.5".
+**0.1.5 on a CardputerZero (2026-12-03).** The package was installed over 0.1.4 and the
+end-to-end run was driven against the device (`--direct /usr/bin/hermes-gadget`): 29 of 30
+steps, the profile grid with the keys and its thumbnail, the settings with ESC as the core's
+back key, voice and both acoustic loops included. The step that failed was `camera.capture`
+("failed to allocate capture buffers", the kernel's CMA allocation refused): it failed six
+times in the first seven minutes after the device had booted, with the 0.1.4 program just the
+same, and passed five times in a row afterwards; the camera code is unchanged since 0.1.4. An
+update to a 0.1.6 build was installed over the hub once as the ESP32 envelope and once as
+HGIMG1 (probation, reconnect, confirm). Started with the user's own configuration, 0.1.5 came
+up paired and online in German. Not run on the device for 0.1.5: the step that changes the
+language through both builds (the run does it on a PC only), a held ESC, and what needs eyes,
+ears or fingers ([acceptance checklist](acceptance-checklist.md), "0.1.5"). The rows below
+keep the level of the run that checked them: a **D** from 0.1.1 or 0.1.4 was repeated for
+0.1.5 where the end-to-end run covers it, and an **H** or **H·Q** marked 0.1.5 for the profile
+grid, thumbnails and HGIMG1 also ran on the device in that run.
 
 **Levels**
 
